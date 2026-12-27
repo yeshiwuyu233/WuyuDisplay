@@ -1,6 +1,6 @@
 # 设备兼容性 · Device compatibility
 
-简体中文 · [English](#english)
+[English Overview](README.md) · [简体中文总览](README.zh-CN.md) · [English](#english)
 
 Mac 与 iPad 无需同代或同芯片。Mac 运行发送端，iPad 运行接收端。建议两端使用同一发行版。优先用数据线连接并信任电脑，也可在同一可信局域网使用 Wi-Fi。
 

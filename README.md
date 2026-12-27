@@ -1,94 +1,104 @@
 <div align="center">
 
-<img src="iOS/Assets.xcassets/AppIcon.appiconset/icon-1024.png" width="104" alt="Wuyu Display 应用图标">
+<img src="iOS/Assets.xcassets/AppIcon.appiconset/icon-1024.png" width="104" alt="Wuyu Display app icon">
 
 # Wuyu Display
 
-**用 iPad 扩展 Mac 桌面，并把 iPad 的触控、键盘、扬声器和麦克风带进工作流。**
+**Extend your Mac desktop to an iPad over USB or Wi-Fi—with touch, Magic Keyboard, two-way audio, and live region monitoring.**
 
-简体中文 · [English](README.en.md) · [安装与构建](BUILD.md) · [设备兼容性](COMPATIBILITY.md)
+**English** · [简体中文](README.zh-CN.md)
 
-[下载 Mac 通用 DMG](https://github.com/yeshiwuyu233/WuyuDisplay/releases/download/v1.37.1-wuyu.2/WuyuDisplay-macOS-universal.dmg) · [下载 iPad IPA](https://github.com/yeshiwuyu233/WuyuDisplay/releases/download/v1.37.1-wuyu.2/WuyuDisplay-iPad-unsigned.ipa) · [发行记录与校验值](https://github.com/yeshiwuyu233/WuyuDisplay/releases)
+[![Platform](https://img.shields.io/badge/Platform-macOS_14%2B_%7C_iPadOS_15%2B-1B365D?style=flat-square)](COMPATIBILITY.md#english)
+[![Capture](https://img.shields.io/badge/Engine-ScreenCaptureKit_%2B_VideoToolbox-2A7B88?style=flat-square)](#how-data-moves)
+[![Release](https://img.shields.io/badge/Release-v1.37.1--wuyu.2-C8962E?style=flat-square)](https://github.com/yeshiwuyu233/WuyuDisplay/releases)
+[![Swift](https://img.shields.io/badge/Language-Swift-3776AB?style=flat-square)](project.yml)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-64748B?style=flat-square)](LICENSE)
+
+[Quick Start](#quick-start) · [Features & Controls](#features-and-controls) · [Compatibility](#compatibility) · [Development Story](#development-story) · [Build & Contribute](#build-and-contribute)
+
+[Download Universal Mac DMG](https://github.com/yeshiwuyu233/WuyuDisplay/releases/download/v1.37.1-wuyu.2/WuyuDisplay-macOS-universal.dmg) · [Download iPad IPA](https://github.com/yeshiwuyu233/WuyuDisplay/releases/download/v1.37.1-wuyu.2/WuyuDisplay-iPad-unsigned.ipa) · [Install & Build](BUILD.md#english) · [Releases & Checksums](https://github.com/yeshiwuyu233/WuyuDisplay/releases)
 
 </div>
 
-Wuyu Display 是免费的开源扩展屏工具，基于 OpenDisplay 开发。把文档或浏览器预览拖到 iPad，Mac 主屏就能继续写代码或编辑文件。也可以从 Mac 屏幕框出几个图表，在 iPad 上并排看。有内容要解释时，冻结一帧，直接圈画并分享。
+---
 
-[首次连接](#首次连接) · [功能与操作](#功能与操作) · [兼容性](#兼容性) · [开发过程](#开发过程) · [构建与贡献](#构建与贡献)
+Wuyu Display is a free, open-source second-display app based on OpenDisplay. Drag a document or browser preview to your iPad and keep editing on your Mac. Pick a few charts from a Mac display and watch them side by side on the iPad. When you need to explain something, freeze the frame, mark it up, and share the image.
 
-## 首次连接
+## Quick start
 
-1. 在 **Mac** 上打开通用 DMG，把 Wuyu Display 拖到「应用程序」。当前安装包采用临时签名，未经 Apple 公证。[安装说明](BUILD.md)
-2. 为 **iPad** 下载未签名 IPA，用自己的 Apple 账号签名后安装。也可以用自己的开发团队从 Xcode 构建和安装。[签名与安装说明](BUILD.md#下载-ipa--download-the-ipa)
-3. 打开两端应用，用支持数据传输的线连接设备。解锁 iPad，并按提示信任电脑。使用 Wi-Fi 时，两端须在同一可信局域网，并允许本地网络访问。
-4. 从 Mac 菜单栏打开 Wuyu Display，授予屏幕录制权限。要用 iPad 控制 Mac 时，再授权辅助功能。按系统提示重新打开应用。
-5. 在 Mac 端选择「扩展屏」，到「系统设置 → 显示器」调整虚拟屏的位置，然后把一个窗口拖过去。只需显示同一内容时，可以选「镜像」。
+1. On the Mac, open the universal DMG and drag Wuyu Display to Applications. The current package uses ad hoc signing and has not been notarized. [Installation guide](BUILD.md#english)
+2. For iPad, sign the unsigned IPA with your own Apple account before installing it. You can also build and install from Xcode using your own development team. [Signing and installation](BUILD.md#下载-ipa--download-the-ipa)
+3. Open both apps. Unlock the iPad, plug in a data-capable USB cable, and trust the computer when prompted. For Wi-Fi, put both devices on the same trusted network and allow Local Network access.
+4. Open Wuyu Display from the Mac menu bar and allow screen recording. Grant Accessibility if you want to control the Mac from iPad. Reopen the app if prompted.
+5. Choose **扩展屏 (Extend)** in the Mac app. Arrange the virtual display in **System Settings → Displays**, then drag a window across. To show the same image on both screens, choose **镜像 (Mirror)**.
 
-## 功能与操作
+## Features and controls
 
-| 功能 | 在哪里用 |
+The tables below include the Chinese labels shown in the current app.
+
+| Feature | How to use it |
 | --- | --- |
-| 扩展、镜像与画质 | Mac 端切换显示模式。iPad 浮窗 →「画质」可跟随 Mac，或选清晰、均衡、流畅。 |
-| 浮窗与键盘 | 轻点展开或收起，按住约 0.35 秒后拖动。松手时靠边吸附，横竖屏分别记住位置。「键盘」提供 Esc、F1 等按键。 |
-| 触控、键盘与触控板 | 双指轻点为右键，双指滑动可滚动。捏合可在 iPad 本地放大至 4 倍，放大后用双指平移。「仅键鼠」和「仅显示」可防止误触。 |
-| 局部监视 | 在 Mac 扩展屏连接行点虚线矩形，选「框选监视区域」。从独立源屏选取最多四块区域，每块最高 30 fps。断开后需重新选区。 |
-| 冻结与批注 | 在浮窗里冻结当前画面，用手指或 Pencil 批注。可撤销、分享图片，再点播放恢复实时画面。 |
-| 双向音频 | 浮窗 →「声音」。iPad 扬声器接收 Mac 系统音频。需要在 Mac 上用 iPad 麦克风时，安装可选驱动，在通话软件中选择 **Wuyu Display Mic**。[驱动说明](BUILD.md#mic) |
-| 返回应用首页 | 浮窗 →「返回主界面」。回到 Wuyu Display 的首页，点继续连接可回到串流。 |
+| Extend, mirror, and adjust picture quality | Select the display mode on the Mac. On iPad, open **画质** in the floating menu to follow the Mac setting or choose a preset for detail, balance, or motion. |
+| Floating menu and function keys | Tap to open or close it. Hold for about 0.35 seconds and drag. It snaps near an edge and remembers positions separately in portrait and landscape. Open **键盘** for Esc, F1, and other shortcuts. |
+| Touch, keyboard, and trackpad | Tap with two fingers to right-click and drag with two fingers to scroll. Pinch to zoom locally up to 4×, then pan with two fingers. Choose **仅键鼠** for keyboard and pointer input or **仅显示** for view-only mode. |
+| Region monitoring | Click the dashed rectangle in the Mac’s extended-display session and select **框选监视区域**. Choose up to four areas on a separate source display, at up to 30 fps each. Selections clear on disconnect. |
+| Freeze and annotate | Open **冻结与批注**. Draw with a finger or Pencil, undo a mark, or share the image. Tap Play to resume the live view. |
+| Two-way audio | Open **声音** to manage sound. The iPad speakers can play Mac system audio. To use the iPad microphone in a Mac call, install the optional driver and select **Wuyu Display Mic**. [Driver instructions](BUILD.md#mic) |
+| Return to the app home screen | Choose **返回主界面** to go back to Wuyu Display’s home screen. Use the resume button to return to the stream. |
 
-三指左右滑动可切换 Mac 桌面。三指上下滑动可触发调度中心或显示桌面，具体取决于 Mac 的快捷键配置。三指双击打开设置。
+Swipe left or right with three fingers to switch Mac desktops. Swipe up or down with three fingers for Mission Control or Show Desktop, depending on your Mac shortcuts. Double-tap with three fingers to open settings.
 
-## 兼容性
+## Compatibility
 
-Mac 和 iPad 可以跨代搭配。两端建议使用同一发行版。系统版本门槛和当前的真机覆盖范围如下。
+The Mac and iPad can be from different generations. Use the same release on both. These are the OS requirements and the setups tested so far.
 
-| 设备或功能 | 当前范围 |
+| Device or feature | Requirements and test coverage |
 | --- | --- |
-| Mac 发送端 | macOS 14 Sonoma 起。DMG 含 Apple 芯片和 Intel 版本。Intel 程序已在 M4 上通过 Rosetta 启动，物理 Intel Mac 串流待验证。 |
-| iPad 接收端 | iPadOS 15 起。M4 Mac mini 与 11 英寸 iPad Pro（第 3 代）已验证 USB 扩展屏和双向音频。老款 iPad 和 Lightning 连接仍待真机覆盖。 |
-| 高刷与视频编码 | 支持 60 Hz 屏。120 Hz 需要 ProMotion，实际帧率受内容、编码负载和连接影响。Intel 使用 H.264，Apple 芯片在两端支持时可用 HEVC。 |
-| 双向音频 | Mac 系统声音采集需 macOS 14.2 起。内置虚拟麦克风驱动只为 Apple 芯片构建。 |
-| 冻结与无屏使用 | 默认渲染器冻结画面需 iPadOS 17.4 起。虚拟屏在 Mac 登录后创建。无实体显示器时请保留另一种登录或恢复方式。 |
+| Mac sender | macOS 14 Sonoma or later. The DMG includes Apple silicon and Intel builds. The Intel executable launched under Rosetta on M4. Streaming on a physical Intel Mac remains untested. |
+| iPad receiver | iPadOS 15 or later. USB extended display and two-way audio were tested with an M4 Mac mini and an 11-inch iPad Pro (3rd generation). Older iPads and Lightning cables remain untested. |
+| Refresh rate and codecs | 60 Hz displays are supported. 120 Hz requires ProMotion, and the actual rate depends on content, encoder load, and connection quality. Intel uses H.264. Apple silicon can use HEVC when both ends support it. |
+| Two-way audio | Mac system audio capture requires macOS 14.2 or later. The included virtual microphone driver is built for Apple silicon. |
+| Freeze frames and headless use | Freezing a frame with the default renderer requires iPadOS 17.4 or later. The virtual display starts after Mac login. Keep another way to log in or recover the Mac if it has no physical display. |
 
-更多机型和连接条件见[设备兼容性](COMPATIBILITY.md)。
+[See the compatibility guide for device and connection details.](COMPATIBILITY.md#english)
 
-## 开发过程
+## Development story
 
-| 阶段 | 遇到的问题与处理 |
+| Stage | What changed and why |
 | --- | --- |
-| 扩展屏与高刷 | 从 OpenDisplay 的虚拟屏、屏幕采集和连接模块出发，按 iPad 面板协商分辨率和帧率。排查滚动和拖窗的卡顿时，分开看采集、编码和显示的帧间隔，再调整编码排队与丢帧后的重放时机。 |
-| 双向音频 | 加入 Mac 系统声音转发、iPad 麦克风回传和 Core Audio 虚拟输入。给采集、发送、接收和播放加诊断，随后把 USB 音频放到独立连接，保留共用连接作为回退。播放缓冲在链路稳定时逐步缩短，来包间隔波动时增加余量。 |
-| 输入和工具 | 完善妙控键盘、触控板和触摸操作。在真机上分别验证浮窗轻点、长按拖动、拖动后轻点及位置记忆，再加上局部监视、冻结批注和防误触模式。 |
-| 唤醒和发行 | 修复 iPad 从系统挂起回来后音频引擎可能不启动的问题，复测后台返回和 USB 麦克风数据。发布包加入通用 Mac DMG 和自行签名的 iPad IPA，校验下载文件，并用本机开发签名复测 IPA 安装。 |
+| Extended display and high refresh | The project started with OpenDisplay’s virtual display, capture, and connection code. We negotiated resolution and refresh rate from the iPad panel. To investigate hitches during scrolling and window dragging, we looked at frame timing across capture, encoding, and display, then adjusted the encoder queue and the timing of frame replays after drops. |
+| Two-way audio | We added Mac system audio, iPad microphone forwarding, and a virtual Core Audio input. We instrumented capture, sending, receiving, and playback, then moved USB audio to a separate connection with a shared-connection fallback. The speaker buffer gradually shrinks on a stable link and grows when packet arrival timing varies. |
+| Input and on-screen tools | We refined Magic Keyboard, trackpad, and touch controls. On iPad, we tested tapping the floating menu, holding and dragging it, tapping again after a drag, and restoring its position. We added region monitoring, frame annotation, and input modes that prevent accidental touches. |
+| Wake recovery and packaging | We fixed an issue where the iPad audio engine could stay stopped after suspension. We tested returning from the background and verified microphone packets over USB. The release adds a universal Mac DMG and a self-signable iPad IPA. We verified the downloads and installed a copy of the IPA with a local development signature. |
 
-## 数据怎么走
+## How data moves
 
 ```mermaid
 flowchart LR
-    mac["Mac · 虚拟屏 / 屏幕采集"] -->|VideoToolbox 编码| video["USB 或可信 Wi-Fi"]
-    video --> ipad["iPad · 解码与显示"]
-    ipad -->|键盘、触控板与触摸| mac
-    speaker["Mac · 系统声音"] -->|PCM 音频| output["iPad · 扬声器"]
-    mic["iPad · 麦克风"] -->|PCM 音频| driver["Mac · Wuyu Display Mic"]
+    mac["Mac · Virtual display / screen capture"] -->|VideoToolbox encoding| video["USB or trusted Wi-Fi"]
+    video --> ipad["iPad · Decode and display"]
+    ipad -->|Keyboard, trackpad, and touch| mac
+    speaker["Mac · System audio"] -->|PCM audio| output["iPad · Speakers"]
+    mic["iPad · Microphone"] -->|PCM audio| driver["Mac · Wuyu Display Mic"]
 ```
 
-Mac 发送端使用 ScreenCaptureKit 采集、VideoToolbox 编码。iPad 端负责解码、显示、触控和音频。两端支持时，音频可走独立 USB 连接。当前 Wi-Fi 串流适合可信局域网，主会话未提供 TLS 或设备身份验证，请避免在公共网络使用。
+The Mac uses ScreenCaptureKit for capture and VideoToolbox for encoding. The iPad decodes and presents video and handles touch and audio. Audio can use a separate USB connection when both ends support it. Use Wi-Fi streaming on a trusted LAN. The main session does not provide TLS or device authentication.
 
-## 常见问题
+## Troubleshooting
 
-- **USB 连不上。** 解锁 iPad，确认应用在前台，换一根能传数据的线，并检查 Finder 是否识别设备。若能连接但黑屏，检查 Mac 的屏幕录制授权和显示器设置。
-- **iPad 扬声器没声音。** 检查浮窗「声音」和 Mac 的系统音频录制权限。扬声器无需安装麦克风驱动。
-- **Mac 找不到 iPad 麦克风。** 确认 Mac 使用 Apple 芯片且已安装驱动。打开两端麦克风开关，并在 iPad 允许访问麦克风。在 Mac 的「声音 → 输入」或通话软件里选 **Wuyu Display Mic**。
-- **感觉卡顿或延迟高。** 用 USB 排除无线波动，测试浮窗里的「流畅」档。反馈时附上应用诊断中的连接类型、设备和系统版本。
+- **USB device missing.** Unlock the iPad, bring Wuyu Display to the foreground, try a data-capable cable, and check that Finder recognizes it. If it connects with a black screen, check the Mac’s screen recording permission and display settings.
+- **No sound from the iPad.** Check **声音** in the floating menu and allow system audio capture on the Mac. Speaker playback works without the microphone driver.
+- **Microphone missing on Mac.** On Apple silicon, install the optional driver, enable the mic on both ends, and grant microphone access on iPad. Select **Wuyu Display Mic** in Sound settings or your calling app.
+- **Scrolling stutters or the picture feels slow.** Try USB to rule out Wi-Fi interference, then test the **流畅** picture preset. Include the connection type, devices, and OS versions when sharing diagnostics.
 
-## 构建与贡献
+## Build and contribute
 
-`Mac/` 是发送端，`iOS/` 是 iPad 接收端，`Shared/` 放两端共用的协议和接收逻辑，`AudioDriver/` 是可选 Core Audio 驱动，`MacTests/` 是单元测试。
+`Mac/` contains the sender, `iOS/` the iPad receiver, `Shared/` the shared protocol and receiver code, `AudioDriver/` the optional Core Audio driver, and `MacTests/` the unit tests.
 
-安装 Xcode 和 XcodeGen 后，用 `./generate.sh` 生成工程。可用 `./build-dmg.sh` 打包 Mac，用 `./build-ipa.sh` 生成未签名 IPA。发布前在 Apple 芯片上通过了 364 项 Mac 单元测试，并校验了发布包。[构建与测试命令](BUILD.md)
+Install Xcode and XcodeGen, then run `./generate.sh` to create the Xcode project. Use `./build-dmg.sh` for the Mac DMG and `./build-ipa.sh` for the unsigned IPA. The release passed 364 Mac unit tests on Apple silicon, and the download files were verified. [Build and test commands](BUILD.md#english)
 
-欢迎通过 [GitHub Issues](https://github.com/yeshiwuyu233/WuyuDisplay/issues) 提交问题或机型验证结果。请注明所用发行版、设备型号、系统版本、USB 或 Wi-Fi、复现步骤和预期结果。上传日志或截图前请遮盖个人信息。
+Use [GitHub Issues](https://github.com/yeshiwuyu233/WuyuDisplay/issues) to report problems or share results for another device. Include the release, device models, OS versions, USB or Wi-Fi, steps to reproduce, and what you expected to happen. Redact personal information from logs and screenshots.
 
-## 来源与许可
+## Credits and license
 
-Wuyu Display 是 [OpenDisplay](https://github.com/peetzweg/opendisplay/tree/063609adeac885fb03c11d2a6a82421ed37fcef7) 的独立衍生项目，重点维护 Mac 发送端和 iPad 接收端。原项目 © 2026 Philip Poloczek 及贡献者。源代码按 [GPL-3.0](LICENSE) 发布。Wuyu Display 的修改见[提交历史](https://github.com/yeshiwuyu233/WuyuDisplay/commits/main/)和[发行记录](https://github.com/yeshiwuyu233/WuyuDisplay/releases)。
+Wuyu Display is an independent derivative of [OpenDisplay](https://github.com/peetzweg/opendisplay/tree/063609adeac885fb03c11d2a6a82421ed37fcef7) focused on the Mac sender and iPad receiver. Original work © 2026 Philip Poloczek and contributors. The source is distributed under [GPL-3.0](LICENSE). See the [commit history](https://github.com/yeshiwuyu233/WuyuDisplay/commits/main/) and [releases](https://github.com/yeshiwuyu233/WuyuDisplay/releases) for Wuyu Display changes.
