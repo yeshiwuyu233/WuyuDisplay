@@ -277,6 +277,14 @@ final class VirtualMicSink {
     static let sinkUID = "com.wuyu.display.mic.sink"
     static let micUID = "com.wuyu.display.mic"
     static let expectedDriverBundleID = "com.wuyu.display.audio.driver"
+    static var supportsBundledDriver: Bool {
+        #if arch(arm64)
+        true
+        #else
+        false
+        #endif
+    }
+
     static let installedDriverPath = "/Library/Audio/Plug-Ins/HAL/WuyuAudio.driver"
 
     /// True when both the visible mic and hidden sink from `WuyuAudio.driver` are loaded by `coreaudiod`.
@@ -319,6 +327,11 @@ final class VirtualMicSink {
     /// with rollback preservation and explicit error propagation.
     @MainActor
     static func installBundledDriver() -> Result<Void, Error> {
+        guard supportsBundledDriver else {
+            return .failure(NSError(domain: "WuyuAudio", code: 6, userInfo: [
+                NSLocalizedDescriptionKey: "内置麦克风驱动需要 Apple 芯片。",
+            ]))
+        }
         guard let sourceURL = Bundle.main.resourceURL?.appendingPathComponent("WuyuAudio.driver"),
               FileManager.default.fileExists(atPath: sourceURL.path) else {
             return .failure(NSError(domain: "WuyuAudio", code: 1, userInfo: [

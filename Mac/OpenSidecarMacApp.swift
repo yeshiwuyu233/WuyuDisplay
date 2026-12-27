@@ -1260,32 +1260,38 @@ struct ContentView: View {
                     if controller.audioToDevice {
                         Toggle("串流时自动静音 Mac 本机扬声器", isOn: $controller.muteMacSpeaker)
                     }
-                    Toggle("启用 iPad 麦克风（Wuyu Display Mic）", isOn: $controller.useIPadMic)
-                    HStack(alignment: .firstTextBaseline) {
-                        Image(systemName: controller.micDriverReady ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(controller.micDriverReady ? .green : .orange)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(controller.micDriverReady ? "虚拟麦克风驱动已就绪" : "需要安装虚拟麦克风驱动")
-                            Text(controller.micDriverReady
-                                 ? "在系统声音输入或会议软件中选择「Wuyu Display Mic」即可使用 iPad 麦克风。"
-                                 : "iPad 扬声器无需驱动；如需在 Mac 上调用 iPad 麦克风，请一键安装 WuyuAudio 驱动。")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            if let msg = controller.micDriverMessage {
-                                Text(msg)
-                                    .font(.caption2)
+                    if VirtualMicSink.supportsBundledDriver {
+                        Toggle("启用 iPad 麦克风（Wuyu Display Mic）", isOn: $controller.useIPadMic)
+                        HStack(alignment: .firstTextBaseline) {
+                            Image(systemName: controller.micDriverReady ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .foregroundStyle(controller.micDriverReady ? .green : .orange)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(controller.micDriverReady ? "虚拟麦克风驱动已就绪" : "需要安装虚拟麦克风驱动")
+                                Text(controller.micDriverReady
+                                     ? "在系统声音输入或会议软件中选择「Wuyu Display Mic」即可使用 iPad 麦克风。"
+                                     : "iPad 扬声器无需驱动；如需在 Mac 上调用 iPad 麦克风，请一键安装 WuyuAudio 驱动。")
+                                    .font(.caption)
                                     .foregroundStyle(.secondary)
+                                if let msg = controller.micDriverMessage {
+                                    Text(msg)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            if !controller.micDriverReady {
+                                Button("一键安装") { controller.installMicDriver() }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.small)
+                            } else {
+                                Button("刷新") { controller.refreshMicDriverStatus() }
+                                    .controlSize(.small)
                             }
                         }
-                        Spacer()
-                        if !controller.micDriverReady {
-                            Button("一键安装") { controller.installMicDriver() }
-                                .buttonStyle(.borderedProminent)
-                                .controlSize(.small)
-                        } else {
-                            Button("刷新") { controller.refreshMicDriverStatus() }
-                                .controlSize(.small)
-                        }
+                    } else {
+                        Text("Intel Mac 可使用 iPad 扬声器。iPad 麦克风驱动需要 Apple 芯片。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
 

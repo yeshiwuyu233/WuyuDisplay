@@ -2,11 +2,19 @@
 
 [简体中文](README.md) · [English instructions](#english) · [English overview](README.en.md)
 
+## 下载安装包 · Download the apps
+
+Mac 下载 `WuyuDisplay-macOS-universal.dmg`，将应用拖到「应用程序」。此包同时包含 Apple 芯片和 Intel 版本，采用临时签名，未经 Apple 公证。若 Gatekeeper 拦截且已核对下载来源和校验值，可在「系统设置 → 隐私与安全性」按系统提示为该应用单独授权。Apple 芯片版本可在应用内安装随包提供的麦克风驱动。[Apple 的应用授权说明](https://support.apple.com/zh-cn/102445)
+
+On Mac, open `WuyuDisplay-macOS-universal.dmg` and drag the app to Applications. The DMG contains both Apple silicon and Intel builds. It uses ad hoc signing and is not notarized. If Gatekeeper blocks it and you have verified the download and checksum, follow the per-app prompt in System Settings → Privacy & Security. The included microphone driver is available on Apple silicon. [Apple’s instructions for opening apps](https://support.apple.com/en-us/102445)
+
+本地也可运行 `./build-dmg.sh` 生成通用 DMG。 / Run `./build-dmg.sh` to reproduce the universal DMG locally.
+
 ## 下载 IPA · Download the IPA
 
-[发行页](https://github.com/yeshiwuyu233/WuyuDisplay/releases)提供 `WuyuDisplay-iPad-unsigned.ipa`。请用自己的 Apple 签名安装，Mac 端按下方步骤构建。可在项目根目录运行 `./build-ipa.sh` 生成未签名 IPA。
+[发行页](https://github.com/yeshiwuyu233/WuyuDisplay/releases)提供 `WuyuDisplay-iPad-unsigned.ipa`。请用自己的 Apple 签名安装，Mac 端可下载安装包或按下方步骤构建。可在项目根目录运行 `./build-ipa.sh` 生成未签名 IPA。
 
-Download `WuyuDisplay-iPad-unsigned.ipa` from [Releases](https://github.com/yeshiwuyu233/WuyuDisplay/releases) and sign it with your Apple account before installing. Build the Mac app as shown below. Run `./build-ipa.sh` from the repository root to build the unsigned IPA locally.
+Download `WuyuDisplay-iPad-unsigned.ipa` from [Releases](https://github.com/yeshiwuyu233/WuyuDisplay/releases) and sign it with your Apple account before installing. Use the Mac DMG or build the Mac app as shown below. Run `./build-ipa.sh` from the repository root to build the unsigned IPA locally.
 
 ## 准备
 
