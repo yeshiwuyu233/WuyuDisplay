@@ -282,8 +282,10 @@ final class IPadAudioEngine {
 
     func stop() {
         queue.async { [weak self] in
-            self?.sessionActive = false
-            self?.stopOnQueue()
+            guard let self else { return }
+            self.sessionActive = false
+            self.isInterrupted = false
+            self.stopOnQueue()
         }
     }
 
@@ -602,9 +604,21 @@ final class IPadAudioEngine {
         guard let info = notification.userInfo,
               let typeVal = info[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: typeVal) else { return }
+        // iPadOS can deliver a suspension interruption after the app returns,
+        // without a matching end event. Treat it as a restart, not a live call.
+        let wasSuspended = (info[AVAudioSessionInterruptionWasSuspendedKey] as? Bool) == true
+        let reason = info[AVAudioSessionInterruptionReasonKey] as? UInt
+        let suspended = wasSuspended || reason == AVAudioSession.InterruptionReason.appWasSuspended.rawValue
         queue.async { [weak self] in
-            guard let self else { return }
+            guard let self, self.sessionActive else { return }
             if type == .began {
+                if suspended {
+                    Log.info("iPad audio resuming after suspension")
+                    self.isInterrupted = false
+                    self.reconfigureAndStart()
+                    return
+                }
+                Log.info("iPad audio interrupted (reason=\(reason ?? 0))")
                 self.isInterrupted = true
                 self.stopOnQueue()
             } else if type == .ended {

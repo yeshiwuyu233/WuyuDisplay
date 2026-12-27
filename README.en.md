@@ -10,7 +10,7 @@
 
 Keep your editor on the Mac and drag the preview to your iPad. When the charts you need are scattered across a monitor, select just those regions and watch them side by side. To point out a detail, freeze a frame on iPad, circle it and share the image.
 
-**Source distribution only.** Sign and install the apps with Xcode. Start with a USB data cable. Use Wi-Fi only on a trusted LAN. The streaming protocol does not provide peer authentication or TLS encryption.
+**Build the Mac app from source.** Download the unsigned iPad IPA and sign it yourself, or install from Xcode. See the [releases](https://github.com/yeshiwuyu233/WuyuDisplay/releases) and [device compatibility](COMPATIBILITY.md#english). Start with a USB data cable. Use Wi-Fi only on a trusted LAN. The streaming protocol does not provide peer authentication or TLS encryption.
 
 ## Your first connection
 

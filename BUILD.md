@@ -2,6 +2,12 @@
 
 [简体中文](README.md) · [English instructions](#english) · [English overview](README.en.md)
 
+## 下载 IPA · Download the IPA
+
+[发行页](https://github.com/yeshiwuyu233/WuyuDisplay/releases)提供 `WuyuDisplay-iPad-unsigned.ipa`。请用自己的 Apple 签名安装，Mac 端按下方步骤构建。可在项目根目录运行 `./build-ipa.sh` 生成未签名 IPA。
+
+Download `WuyuDisplay-iPad-unsigned.ipa` from [Releases](https://github.com/yeshiwuyu233/WuyuDisplay/releases) and sign it with your Apple account before installing. Build the Mac app as shown below. Run `./build-ipa.sh` from the repository root to build the unsigned IPA locally.
+
 ## 准备
 
 在 Mac 上安装完整的 Xcode 和 [XcodeGen](https://github.com/yonaskolb/XcodeGen)。本次使用 Xcode 27 和 Apple 芯片 Mac 验证。首次构建需要联网获取 Sparkle。若系统只选中了命令行工具，在当前终端设置 `export DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"`，按实际安装位置调整。
@@ -25,7 +31,7 @@ git clone https://github.com/yeshiwuyu233/WuyuDisplay.git
 cd WuyuDisplay
 ./generate.sh
 xcodebuild -project OpenSidecar.xcodeproj -scheme OpenSidecarMac \
-  -configuration Debug -destination 'platform=macOS,arch=arm64' \
+  -configuration Debug -destination "platform=macOS,arch=$(uname -m)" \
   -derivedDataPath build CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= build
 open OpenSidecar.xcodeproj
 ```
@@ -55,7 +61,7 @@ After `./run.sh`, click **一键安装** in the Mac audio panel. This requires a
 
 ```sh
 xcodebuild -project OpenSidecar.xcodeproj -scheme OpenSidecarMac \
-  -configuration Debug -destination 'platform=macOS,arch=arm64' \
+  -configuration Debug -destination "platform=macOS,arch=$(uname -m)" \
   -derivedDataPath build CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= test
 xcrun clang -framework CoreAudio -framework CoreFoundation \
   AudioDriver/test-driver.c -o build/driver-test
