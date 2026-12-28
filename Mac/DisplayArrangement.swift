@@ -81,6 +81,10 @@ enum DisplayArrangement {
         return fits(CGRect(origin: fromCurrent, size: size), among: others) ? fromCurrent : candidate
     }
 
+    static func fits(_ rect: CGRect, excluding displayID: CGDirectDisplayID) -> Bool {
+        fits(rect, among: activeDisplayBounds().filter { $0.id != displayID }.map(\.bounds))
+    }
+
     /// Whether WindowServer would take `rect` as asked: it overlaps no
     /// other display and touches at least one (a shared corner counts).
     static func fits(_ rect: CGRect, among displays: [CGRect]) -> Bool {

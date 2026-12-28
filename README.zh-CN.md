@@ -10,13 +10,13 @@
 
 [![Platform](https://img.shields.io/badge/平台-macOS_14%2B_%7C_iPadOS_15%2B-1B365D?style=flat-square)](COMPATIBILITY.md)
 [![Capture](https://img.shields.io/badge/核心-ScreenCaptureKit_%2B_VideoToolbox-2A7B88?style=flat-square)](#数据怎么走)
-[![Release](https://img.shields.io/badge/版本-v1.37.1--wuyu.2-C8962E?style=flat-square)](https://github.com/yeshiwuyu233/WuyuDisplay/releases)
+[![Release](https://img.shields.io/badge/版本-v1.37.1--wuyu.3-C8962E?style=flat-square)](https://github.com/yeshiwuyu233/WuyuDisplay/releases)
 [![Swift](https://img.shields.io/badge/语言-Swift-3776AB?style=flat-square)](project.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-64748B?style=flat-square)](LICENSE)
 
 [首次连接](#首次连接) · [功能与操作](#功能与操作) · [兼容性](#兼容性) · [开发过程](#开发过程) · [构建与贡献](#构建与贡献)
 
-[下载 Mac 通用 DMG](https://github.com/yeshiwuyu233/WuyuDisplay/releases/download/v1.37.1-wuyu.2/WuyuDisplay-macOS-universal.dmg) · [下载 iPad IPA](https://github.com/yeshiwuyu233/WuyuDisplay/releases/download/v1.37.1-wuyu.2/WuyuDisplay-iPad-unsigned.ipa) · [安装与构建](BUILD.md) · [发行记录与校验值](https://github.com/yeshiwuyu233/WuyuDisplay/releases)
+[下载 Mac 通用 DMG](https://github.com/yeshiwuyu233/WuyuDisplay/releases/download/v1.37.1-wuyu.3/WuyuDisplay-macOS-universal.dmg) · [下载 iPad IPA](https://github.com/yeshiwuyu233/WuyuDisplay/releases/download/v1.37.1-wuyu.3/WuyuDisplay-iPad-unsigned.ipa) · [安装与构建](BUILD.md) · [发行记录与校验值](https://github.com/yeshiwuyu233/WuyuDisplay/releases)
 
 </div>
 
@@ -42,6 +42,8 @@ Wuyu Display 是免费的开源扩展屏工具，基于 OpenDisplay 开发。把
 | 局部监视 | 在 Mac 扩展屏连接行点虚线矩形，选「框选监视区域」。从独立源屏选取最多四块区域，每块最高 30 fps。断开后需重新选区。 |
 | 冻结与批注 | 在浮窗里冻结当前画面，用手指或 Pencil 批注。可撤销、分享图片，再点播放恢复实时画面。 |
 | 双向音频 | 浮窗 →「声音」。iPad 扬声器接收 Mac 系统音频。需要在 Mac 上用 iPad 麦克风时，安装可选驱动，在通话软件中选择 **Wuyu Display Mic**。[驱动说明](BUILD.md#mic) |
+| 自动跨屏 | 在浮窗的「触控与浮窗」开启「允许触控板跨屏」，在全屏串流时使用。用妙控键盘触控板把指针移过两块屏的接缝，即可往返。在 macOS「显示器」设置里可以调整两块屏的位置。 |
+| 仅使用 iPad 屏幕 | Mac 只接一块实体显示器时，在扩展屏会话的浮窗里选「仅使用 iPad 屏幕」。实体屏会暂时断开，窗口移到 iPad。点「恢复 Mac 主屏」或断开 iPad 后即可恢复实体屏。 |
 | 返回应用首页 | 浮窗 →「返回主界面」。回到 Wuyu Display 的首页，点继续连接可回到串流。 |
 
 三指左右滑动可切换 Mac 桌面。三指上下滑动可触发调度中心或显示桌面，具体取决于 Mac 的快捷键配置。三指双击打开设置。

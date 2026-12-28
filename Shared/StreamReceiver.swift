@@ -379,6 +379,13 @@ final class StreamReceiver: ObservableObject {
     private var maxPixelsPerSecond: Int?
     private var requestedStreamQuality: String?
     @Published private(set) var supportsReceiverQuality = false
+    @Published private(set) var supportsCrossScreenPointer = false
+    @Published private(set) var supportsIPadOnlyDisplay = false
+    @Published private(set) var iPadOnlyDisplay = false
+    @Published private(set) var iPadOnlyPending = false
+    @Published var iPadOnlyError: String?
+    private var iPadOnlyRequest: UUID?
+
     /// What to advertise when the user-set service name is empty.
     private let fallbackServiceName: String
 
@@ -933,6 +940,8 @@ final class StreamReceiver: ObservableObject {
         portalGate = nil
         DispatchQueue.main.async {
             self.supportsReceiverQuality = false
+            self.supportsCrossScreenPointer = false
+            self.resetIPadOnlyDisplay()
             self.onPortalSessionReplaced?()
             self.onAudioSessionReset?(newAudioGen)
         }
@@ -1101,13 +1110,27 @@ final class StreamReceiver: ObservableObject {
             // old Mac can't diagnose that itself, so we surface it here.
             let macPV = obj["pv"] as? Int ?? WireProtocol.assumedWhenAbsent
             let controlsQuality = obj["receiverQualityControl"] as? Bool == true
+            let canSwitchDisplays = obj["iPadOnlyDisplay"] as? Bool == true
             DispatchQueue.main.async {
                 self.macProtocolVersion = macPV
                 self.supportsReceiverQuality = controlsQuality
+                self.supportsIPadOnlyDisplay = canSwitchDisplays
+                self.supportsCrossScreenPointer = obj["crossScreenPointer"] as? Bool == true
             }
             if macPV < WireProtocol.minSupportedPeer {
                 let msg = "Wuyu Display on the connecting computer is too old for this \(deviceKind) app. Update it there to reconnect."
                 DispatchQueue.main.async { self.peerSignal = .updateMac(message: msg) }
+            }
+        case WireMessage.iPadOnlyDisplayStatus:
+            guard let active = obj["active"] as? Bool else { break }
+            let error = obj["error"] as? String
+            DispatchQueue.main.async {
+                guard self.connected else { return }
+                self.iPadOnlyDisplay = active
+                self.iPadOnlyPending = false
+                self.iPadOnlyRequest = nil
+                self.iPadOnlyError = error
+                Log.info("iPad-only display state: active=\(active)")
             }
         case WireMessage.streamConfig:
             // H.264 remains implicit for old senders. New senders announce the
@@ -1408,9 +1431,42 @@ final class StreamReceiver: ObservableObject {
         sendControl(msg)
     }
 
+    func requestIPadOnlyDisplay(enabled: Bool) {
+        guard connected, supportsIPadOnlyDisplay, !iPadOnlyPending else { return }
+        iPadOnlyPending = true
+        let request = UUID()
+        iPadOnlyRequest = request
+        sendControl(["type": WireMessage.iPadOnlyDisplay, "enabled": enabled])
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(5)) { [weak self] in
+            guard let self, self.iPadOnlyRequest == request else { return }
+            self.iPadOnlyPending = false
+            self.iPadOnlyRequest = nil
+            self.iPadOnlyError = "Mac 没有确认显示器状态，可以重试恢复主屏。"
+        }
+    }
+
+    func restorePhysicalDisplayIfNeeded() {
+        guard connected, iPadOnlyDisplay || iPadOnlyPending else { return }
+        sendControl(["type": WireMessage.iPadOnlyDisplay, "enabled": false])
+    }
+
+    private func resetIPadOnlyDisplay() {
+        supportsIPadOnlyDisplay = false
+        iPadOnlyDisplay = false
+        iPadOnlyPending = false
+        iPadOnlyRequest = nil
+        iPadOnlyError = nil
+    }
+
+    func sendRelativePointer(phase: String, x: Double = 0, y: Double = 0, button: Int = 0) {
+        noteInputEvent()
+        sendControl(["type": WireMessage.relativePointer, "phase": phase, "x": x, "y": y, "button": button])
+    }
+
     /// Indirect pointer (Magic Keyboard trackpad / Bluetooth mouse):
     /// phase is "move", "down", "drag", or "up"; button is 0 (left), 1 (right), 2 (middle).
-    func sendPointer(phase: String, button: Int = 0, x: Double, y: Double, modifiers: UInt64 = 0) {
+    func sendPointer(phase: String, button: Int = 0, x: Double, y: Double,
+                     modifiers: UInt64 = 0) {
         noteInputEvent()
         var msg: [String: Any] = [
             "type": WireMessage.pointer,
@@ -2112,6 +2168,8 @@ final class StreamReceiver: ObservableObject {
             if !value {
                 self.macProtocolVersion = WireProtocol.assumedWhenAbsent
                 self.supportsReceiverQuality = false
+                self.supportsCrossScreenPointer = false
+                self.resetIPadOnlyDisplay()
             }
         }
         if !value {

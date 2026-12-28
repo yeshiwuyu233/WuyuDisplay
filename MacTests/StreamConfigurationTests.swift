@@ -473,3 +473,43 @@ final class StreamConfigurationTests: XCTestCase {
         XCTAssertEqual(accepted.count, 1_200)
     }
 }
+
+
+final class DisplayLayoutFrameGateTests: XCTestCase {
+    func testHoldAndDropOnlyFramesFromTheDisplayTransition() {
+        var gate = DisplayLayoutFrameGate()
+        XCTAssertTrue(gate.accepts(pts: 99.75, now: 100))
+        gate.begin()
+        XCTAssertFalse(gate.accepts(pts: 100, now: 100))
+        gate.finish(at: 100.25, changed: true)
+        XCTAssertFalse(gate.accepts(pts: 100.20, now: 100.25))
+        XCTAssertFalse(gate.accepts(pts: 100.26, now: 100.33))
+        XCTAssertTrue(gate.accepts(pts: 100.30, now: 100.33))
+        XCTAssertFalse(gate.accepts(pts: 102, now: 102.5))
+        XCTAssertTrue(gate.accepts(pts: 99, now: 108.25))
+    }
+
+    func testASecondBurstOfOldFramesResetsRecovery() {
+        var gate = DisplayLayoutFrameGate()
+        gate.begin()
+        gate.finish(at: 100, changed: true)
+
+        for tick in 0..<180 {
+            let now = 100 + Double(tick) / 120
+            XCTAssertTrue(gate.accepts(pts: now - 0.002, now: now))
+        }
+        XCTAssertFalse(gate.accepts(pts: 101.25, now: 101.5))
+        for tick in 0...250 {
+            let now = 101.6 + Double(tick) / 120
+            XCTAssertTrue(gate.accepts(pts: now - 0.002, now: now))
+        }
+        XCTAssertTrue(gate.accepts(pts: 103.5, now: 103.7))
+    }
+
+    func testRejectedLayoutChangeDoesNotFilterFrames() {
+        var gate = DisplayLayoutFrameGate()
+        gate.begin()
+        gate.finish(at: 100.25, changed: false)
+        XCTAssertTrue(gate.accepts(pts: 99.00, now: 100.25))
+    }
+}

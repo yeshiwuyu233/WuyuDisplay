@@ -186,10 +186,16 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
     private var dropsEncTotal = 0
     private var dropsNetTotal = 0
     private var needsKeyframe = true
+    private let displaySession = UUID()
+    // Confined to queue. Presentation timestamps are in the host clock.
+    private var displayLayoutFrames = DisplayLayoutFrameGate()
+    private var displayLayoutEpoch: UInt64 = 0
     private var connectionReady = false {
         didSet {
             portal.setLink(connection, ready: connectionReady)
             if oldValue && !connectionReady {
+                let session = displaySession
+                Task { @MainActor in IPadOnlyDisplay.shared.restore(for: session) }
                 usbAudioPermissions.update(speaker: false, mic: false)
                 stopUSBAudio()
                 stopSpeakerTap()
@@ -399,6 +405,13 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
     // Capture cadence: SCK only emits on content change, so the phone can't
     // tell "Mac rendered 45fps" from "frames got lost" — count deliveries here.
     private var capFrames = 0
+    private var traceCaptureCadence = UserDefaults.standard.bool(forKey: "traceCaptureCadence")
+    private var traceCapturePTS: Double?
+    private var traceCaptureCallback: Double?
+    private var tracePTSGaps: [Double] = []
+    private var traceCallbackGaps: [Double] = []
+    private var traceCallbackAges: [Double] = []
+    private var traceCaptureStatuses: [Int: Int] = [:]
     private var capWindowStart = Date()
     // Selection and pacing cross the async capture setup task and the serial
     // SCK queue, where encoder completions run too. Keep both under
@@ -1697,6 +1710,8 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
 
     func stop() {
         stopped = true
+        let session = displaySession
+        Task { @MainActor in IPadOnlyDisplay.shared.restore(for: session) }
         usbAudioPermissions.update(speaker: false, mic: false)
         inputInjector?.releaseAllKeys()
         micSink.stop()
@@ -2520,6 +2535,7 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
                 let elapsed = Date().timeIntervalSince(self.capWindowStart)
                 let capFps = elapsed > 0 ? Int(Double(self.capFrames) / elapsed) : 0
                 self.capFrames = 0
+                self.reportCaptureCadence()
                 self.capWindowStart = Date()
                 let sorted = self.inputLatencies.sorted()
                 let inp50 = sorted.isEmpty ? 0 : sorted[sorted.count / 2].rounded()
@@ -2897,6 +2913,53 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
             if becameConfirmed {
                 Log.info("cursor channel confirmed by the receiver")
             }
+        case WireMessage.iPadOnlyDisplay:
+            guard connectionReady, helloSeenOnConnection, let enabled = obj["enabled"] as? Bool else { break }
+            let generation = connectionGeneration
+            let epoch = beginDisplayLayoutChange()
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                guard !self.stopped, self.connectionReady, self.connectionGeneration == generation else {
+                    self.finishDisplayLayoutChange(epoch: epoch, changed: false)
+                    return
+                }
+                let controller = IPadOnlyDisplay.shared
+                let wasActive = controller.isActive(for: self.displaySession)
+                var error: String?
+                if enabled {
+                    if self.mode == .extend, let iPad = self.extendedDisplayID {
+                        error = controller.enter(for: self.displaySession, iPad: iPad)
+                    } else {
+                        error = "请先连接 iPad 扩展屏。"
+                    }
+                } else {
+                    controller.restore(for: self.displaySession)
+                }
+                self.finishDisplayLayoutChange(epoch: epoch,
+                                              changed: enabled ? !wasActive && error == nil : wasActive)
+                // The session commit may finish before WindowServer publishes
+                // its new main display. Give it a moment before acknowledging.
+                if enabled, let iPad = self.extendedDisplayID, error == nil {
+                    for _ in 0..<10 {
+                        if controller.isOnlyActiveDisplay(iPad) { break }
+                        try? await Task.sleep(for: .milliseconds(200))
+                    }
+                    if !controller.isOnlyActiveDisplay(iPad) {
+                        controller.restore(for: self.displaySession)
+                        error = "iPad 未成为主屏，已请求恢复实体屏。"
+                    }
+                } else if !enabled {
+                    for _ in 0..<10 {
+                        if !controller.isActive(for: self.displaySession) { break }
+                        try? await Task.sleep(for: .milliseconds(200))
+                    }
+                    if controller.isActive(for: self.displaySession) {
+                        error = "实体屏还在恢复，Mac 会继续重试。"
+                    }
+                }
+                guard !self.stopped, self.connectionGeneration == generation else { return }
+                self.sendIPadOnlyDisplayStatus(active: controller.isActive(for: self.displaySession), error: error)
+            }
         case WireMessage.audioSet:
             guard connectionReady, helloSeenOnConnection,
                   let name = obj["channel"] as? String, let channel = AudioChannel(rawValue: name),
@@ -2982,6 +3045,12 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
                 let mods = (obj["mods"] as? NSNumber)?.uint64Value ?? 0
                 inputInjector?.handleScroll(dx: dx, dy: dy, modifiers: mods)
             }
+        case WireMessage.relativePointer:
+            guard let phase = obj["phase"] as? String,
+                  let x = obj["x"] as? Double, let y = obj["y"] as? Double,
+                  x.isFinite, y.isFinite, abs(x) <= 4096, abs(y) <= 4096,
+                  let button = obj["button"] as? Int, (0...2).contains(button) else { break }
+            inputInjector?.handleRelativePointer(phase: phase, x: x, y: y, button: button)
         case WireMessage.pointer:
             if let phase = obj["phase"] as? String,
                let x = obj["x"] as? Double,
@@ -3189,20 +3258,22 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
 
         let generation = captureGenerationNow
 
+        if traceCaptureCadence { traceCapture(sampleBuffer) }
+        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        guard displayLayoutFrames.accepts(pts: pts.seconds, now: layoutHostTime()) else { return }
         if capturingAnotherDisplay(sampleBuffer) {
             reattachCaptureToOwnDisplay()
             return
         }
 
+        capFrames += 1
         lastPixelBuffer = pixelBuffer
         lastCaptureAt = Date()
-        capFrames += 1
         #if DEBUG
         scheduleSettleRefinement()
         #endif
 
         guard connectionReady else { return }
-        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         if let pressure = pipelineBackpressure() {
             // SCK may deliver earlier than the negotiated stream cadence.
             // An early frame would also be skipped with an idle encoder.
@@ -3214,6 +3285,36 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
             return
         }
         encode(pixelBuffer, pts: pts, generation: generation)
+    }
+
+    private func traceCapture(_ buffer: CMSampleBuffer) {
+        let callback = CMClockGetTime(CMClockGetHostTimeClock()).seconds
+        let pts = CMSampleBufferGetPresentationTimeStamp(buffer).seconds
+        if let previous = traceCapturePTS, pts >= previous { tracePTSGaps.append((pts - previous) * 1_000) }
+        if let previous = traceCaptureCallback { traceCallbackGaps.append((callback - previous) * 1_000) }
+        if pts.isFinite, callback >= pts { traceCallbackAges.append((callback - pts) * 1_000) }
+        traceCapturePTS = pts
+        traceCaptureCallback = callback
+        if let info = (CMSampleBufferGetSampleAttachmentsArray(buffer, createIfNecessary: false)
+            as? [[SCStreamFrameInfo: Any]])?.first, let status = info[.status] as? Int {
+            traceCaptureStatuses[status, default: 0] += 1
+        }
+    }
+
+    private func reportCaptureCadence() {
+        defer { traceCaptureCadence = UserDefaults.standard.bool(forKey: "traceCaptureCadence") }
+        guard traceCaptureCadence, !traceCallbackGaps.isEmpty else { return }
+        func percentile(_ values: [Double], _ amount: Double) -> String {
+            let sorted = values.sorted()
+            guard !sorted.isEmpty else { return "-" }
+            return String(format: "%.2f", sorted[Int(Double(sorted.count - 1) * amount)])
+        }
+        let active = CGMainDisplayID() == captureDisplayID ? "solo" : "dual"
+        Log.info("CAPTURE-CADENCE layout=\(active) n=\(traceCallbackGaps.count) pts50=\(percentile(tracePTSGaps, 0.50)) pts95=\(percentile(tracePTSGaps, 0.95)) callback95=\(percentile(traceCallbackGaps, 0.95)) age95=\(percentile(traceCallbackAges, 0.95)) status=\(traceCaptureStatuses)")
+        tracePTSGaps.removeAll(keepingCapacity: true)
+        traceCallbackGaps.removeAll(keepingCapacity: true)
+        traceCallbackAges.removeAll(keepingCapacity: true)
+        traceCaptureStatuses.removeAll(keepingCapacity: true)
     }
 
     /// On `queue`: whether this stream has been delivering some other
@@ -3372,8 +3473,34 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
         }
     }
 
+    private func layoutHostTime() -> Double { CMClockGetTime(CMClockGetHostTimeClock()).seconds }
+
+    /// Frames already encoded for the previous layout cannot be delivered
+    /// after a new keyframe. Bump a video-only epoch, leaving audio and input
+    /// on the same live session.
+    private func beginDisplayLayoutChange() -> UInt64 {
+        displayLayoutEpoch &+= 1
+        displayLayoutFrames.begin()
+        lastPixelBuffer = nil
+        cancelDropReplayTimer()
+        #if DEBUG
+        cancelSettleRefinement()
+        #endif
+        return displayLayoutEpoch
+    }
+
+    private func finishDisplayLayoutChange(epoch: UInt64, changed: Bool) {
+        let committedAt = layoutHostTime()
+        queue.async { [weak self] in
+            guard let self, self.displayLayoutEpoch == epoch else { return }
+            self.displayLayoutFrames.finish(at: committedAt, changed: changed)
+            self.resetFrameRateLimiterForReconnect()
+            self.needsKeyframe = true
+        }
+    }
+
     private func encode(_ pixelBuffer: CVPixelBuffer, pts: CMTime, generation: UInt64) {
-        guard generation == captureGenerationNow, let encoder else { return }
+        guard generation == captureGenerationNow, !displayLayoutFrames.suspended, let encoder else { return }
         guard shouldSubmitFrame(at: CMTimeGetSeconds(pts)) else {
             // Preserve the latest changed frame if capture goes idle before the
             // next admission slot; the existing replay path sends it later.
@@ -3381,6 +3508,7 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
             return
         }
         let deliveryGeneration = connectionGeneration
+        let layoutEpoch = displayLayoutEpoch
         let forceKeyframe = needsKeyframe
         if forceKeyframe { needsKeyframe = false }
         let submission = encoder.encode(pixelBuffer, pts: pts, forceKeyframe: forceKeyframe) { [weak self] result in
@@ -3390,7 +3518,7 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
             // `streamConfig` and the first video payload keep a single total
             // order. Frames encoded for a retired capture or connection are
             // dropped; `becomeReady` forces the next admitted frame to be an IDR.
-            guard let self else { return }
+            guard let self, self.displayLayoutEpoch == layoutEpoch, !self.displayLayoutFrames.suspended else { return }
             // A refused frame never reached the receiver: keep its IDR request.
             if case .failure = result {
                 // Not once the encoder is given up: the watchdog would
@@ -3486,8 +3614,16 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
 
     /// Identify ourselves to the receiver: our protocol version and the oldest
     /// receiver version we still support.
+    private func sendIPadOnlyDisplayStatus(active: Bool, error: String?) {
+        var status: [String: Any] = ["type": WireMessage.iPadOnlyDisplayStatus, "active": active]
+        if let error { status["error"] = error }
+        guard let data = try? JSONSerialization.data(withJSONObject: status),
+              let json = String(data: data, encoding: .utf8) else { return }
+        queue.async { [weak self] in self?.sendJSONFrame(json) }
+    }
+
     private func sendWelcome() {
-        sendJSONFrame("{\"type\":\"\(WireMessage.welcome)\",\"pv\":\(WireProtocol.version),\"min\":\(WireProtocol.minSupportedPeer),\"receiverQualityControl\":true}")
+        sendJSONFrame("{\"type\":\"\(WireMessage.welcome)\",\"pv\":\(WireProtocol.version),\"min\":\(WireProtocol.minSupportedPeer),\"receiverQualityControl\":true,\"crossScreenPointer\":true,\"iPadOnlyDisplay\":\(mode == .extend)}")
     }
 
     /// Announce the operating point before video. Legacy receivers ignore the

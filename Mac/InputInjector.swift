@@ -28,6 +28,7 @@ final class InputInjector {
     private var isDown = false
     private var penDown = false
     // Pointer (Magic Keyboard trackpad / external mouse) state.
+    private var relativeCursor: CGPoint?
     private var pointerButtonDown: Int?
     private var pointerClickSession: ClickSession?
     private var pointerLastClick: CompletedClick?
@@ -142,9 +143,76 @@ final class InputInjector {
     /// Zero hold-delay, native double/triple-click tracking, and full button/modifier support.
     func handlePointer(phase: String, button: Int, x: Double, y: Double, modifiers: UInt64 = 0) {
         guard (0...2).contains(button), x.isFinite, y.isFinite else { return }
-        let clampedX = min(max(x, 0), 1)
-        let clampedY = min(max(y, 0), 1)
-        let point = screenPoint(nx: clampedX, ny: clampedY)
+        let bounds = CGDisplayBounds(displayID)
+        guard !bounds.isEmpty else { return }
+        relativeCursor = nil
+        postPointer(phase: phase, button: button, point: Self.pointerLocation(x: x, y: y, in: bounds),
+                    modifiers: modifiers)
+    }
+
+    func handleRelativePointer(phase: String, x: Double, y: Double, button: Int) {
+        let extended = CGDisplayBounds(displayID)
+        guard !extended.isEmpty else { return }
+        let main = CGDisplayBounds(CGMainDisplayID())
+        switch phase {
+        case "start":
+            releasePointerButton()
+            let current = currentCursor()
+            let anchor = relativeCursor ?? (extended.contains(current) ? current :
+                CGPoint(x: extended.midX, y: extended.midY))
+            relativeCursor = anchor
+            postPointer(phase: "move", button: 0, point: anchor, modifiers: 0)
+        case "end":
+            releasePointerButton()
+            relativeCursor = nil
+        case "move":
+            guard let current = relativeCursor else { return }
+            let next = Self.crossScreenLocation(from: current, dx: x, dy: y, extended: extended, main: main)
+            relativeCursor = next
+            postPointer(phase: "move", button: 0, point: next, modifiers: 0)
+        case "down", "up":
+            guard let point = relativeCursor else { return }
+            postPointer(phase: phase, button: button, point: point, modifiers: 0)
+        case "scroll":
+            guard let point = relativeCursor else { return }
+            postScroll(pointsX: x, pointsY: y, modifiers: 0, at: point)
+        default: break
+        }
+    }
+
+    /// Cross only where the two display edges actually touch. Checking the
+    /// segment's intersection keeps diagonal motion from jumping across a gap.
+    static func crossScreenLocation(from point: CGPoint, dx: Double, dy: Double,
+                                    extended: CGRect, main: CGRect) -> CGPoint {
+        let fromMain = main != extended && main.contains(point)
+        let source = fromMain ? main : extended
+        let target = fromMain ? extended : main
+        let start = CGPoint(x: min(max(point.x, source.minX), source.maxX - 1),
+                            y: min(max(point.y, source.minY), source.maxY - 1))
+        let end = CGPoint(x: start.x + dx, y: start.y + dy)
+        func inRange(_ p: CGFloat, _ lower: CGFloat, _ upper: CGFloat) -> Bool {
+            p >= lower && p < upper
+        }
+        var crosses = false
+        if source != target && !target.isEmpty {
+            if (dx > 0 && source.maxX == target.minX && end.x >= source.maxX)
+                || (dx < 0 && source.minX == target.maxX && end.x < source.minX) {
+                let edge = dx > 0 ? source.maxX : source.minX
+                crosses = inRange(start.y + dy * (edge - start.x) / dx,
+                                  max(source.minY, target.minY), min(source.maxY, target.maxY))
+            } else if (dy > 0 && source.maxY == target.minY && end.y >= source.maxY)
+                        || (dy < 0 && source.minY == target.maxY && end.y < source.minY) {
+                let edge = dy > 0 ? source.maxY : source.minY
+                crosses = inRange(start.x + dx * (edge - start.y) / dy,
+                                  max(source.minX, target.minX), min(source.maxX, target.maxX))
+            }
+        }
+        let bounds = crosses ? target : source
+        return CGPoint(x: min(max(end.x, bounds.minX), bounds.maxX - 1),
+                       y: min(max(end.y, bounds.minY), bounds.maxY - 1))
+    }
+
+    private func postPointer(phase: String, button: Int, point: CGPoint, modifiers: UInt64) {
         let activeFlags = mergedModifiers(wireModifiers: modifiers)
 
         switch phase {
@@ -161,6 +229,7 @@ final class InputInjector {
             event.post(tap: .cghidEventTap)
 
         case "down":
+            guard pointerButtonDown == nil else { return }
             let (type, cgButton) = Self.pointerButtonEvent(button, down: true)
             pointerButtonDown = button
             let clickState = beginPointerClickSession(button: button, at: point)
@@ -185,7 +254,7 @@ final class InputInjector {
             event.post(tap: .cghidEventTap)
 
         case "up":
-            let activeButton = pointerButtonDown ?? button
+            guard let activeButton = pointerButtonDown, activeButton == button else { return }
             let (type, cgButton) = Self.pointerButtonEvent(activeButton, down: false)
             pointerButtonDown = nil
             let clickState = finishPointerClickSession(button: activeButton, at: point)
@@ -278,6 +347,10 @@ final class InputInjector {
         for modCode in modsToRelease {
             postKeyEvent(keyCode: modCode, down: false, flags: [], isRepeat: false)
         }
+        releasePointerButton()
+    }
+
+    private func releasePointerButton() {
         if let btn = pointerButtonDown {
             pointerButtonDown = nil
             pointerClickSession = nil
@@ -402,8 +475,12 @@ final class InputInjector {
         guard dx.isFinite, dy.isFinite, abs(dx) <= 100_000, abs(dy) <= 100_000 else { return }
         let bounds = CGDisplayBounds(displayID)
         let scale = bounds.width > 0 ? Double(CGDisplayPixelsWide(displayID)) / bounds.width : 2
-        scrollRemainderX += dx / scale
-        scrollRemainderY += dy / scale
+        postScroll(pointsX: dx / scale, pointsY: dy / scale, modifiers: modifiers)
+    }
+
+    private func postScroll(pointsX: Double, pointsY: Double, modifiers: UInt64, at point: CGPoint? = nil) {
+        scrollRemainderX += pointsX
+        scrollRemainderY += pointsY
         let stepX = Int32(scrollRemainderX.rounded(.towardZero))
         let stepY = Int32(scrollRemainderY.rounded(.towardZero))
         guard stepX != 0 || stepY != 0 else { return }
@@ -414,6 +491,7 @@ final class InputInjector {
                                   wheel1: stepY,
                                   wheel2: stepX,
                                   wheel3: 0) else { return }
+        if let point { event.location = point }
         let flags = mergedModifiers(wireModifiers: modifiers)
         if !flags.isEmpty { event.flags = flags }
         event.post(tap: .cghidEventTap)
@@ -576,6 +654,11 @@ final class InputInjector {
     private func deriveTilt(azimuth: Double, altitude: Double) -> (Double, Double) {
         let mag = min(max(0, Double.pi / 2 - altitude) / (Double.pi / 2), 1)
         return (sin(azimuth) * mag, cos(azimuth) * mag)
+    }
+
+    static func pointerLocation(x: Double, y: Double, in bounds: CGRect) -> CGPoint {
+        CGPoint(x: bounds.minX + min(max(x, 0) * bounds.width, max(0, bounds.width - 1)),
+                y: bounds.minY + min(max(y, 0) * bounds.height, max(0, bounds.height - 1)))
     }
 
     private func screenPoint(nx: Double, ny: Double) -> CGPoint {

@@ -209,11 +209,11 @@ final class VirtualDisplay {
         guard !Task.isCancelled, stillCurrent() else { return true }
         var settled = CGDisplayBounds(display.displayID).origin
         var outcome = "already there"
-        if settled != origin {
+        if settled != origin, DisplayArrangement.fits(CGRect(origin: origin, size: size), excluding: display.displayID) {
             var config: CGDisplayConfigRef?
             guard CGBeginDisplayConfiguration(&config) == .success else { return true }
             CGConfigureDisplayOrigin(config, display.displayID, Int32(origin.x), Int32(origin.y))
-            let err = CGCompleteDisplayConfiguration(config, .permanently)
+            let err = CGCompleteDisplayConfiguration(config, .forSession)
             outcome = "moved from (\(Int(settled.x)),\(Int(settled.y))) (result \(err.rawValue))"
             settled = CGDisplayBounds(display.displayID).origin
         }
@@ -327,17 +327,30 @@ final class VirtualDisplay {
     /// Arrangement restore + observation (#116): enforce the caller's
     /// device-keyed origin while macOS may still restore its own stale record
     /// for this identity, then report user drags. Policy in `OriginRestore`.
+    @MainActor
     private func manageOrigin() {
         let id = display.displayID
+        // macOS moves a sole display to (0, 0). Keep the user's saved
+        // two-display arrangement while the physical screen is disconnected.
+        guard !IPadOnlyDisplay.shared.isArranging(id) else { return }
         let origin = CGDisplayBounds(id).origin
         switch originRestore.tick(origin: origin) {
         case .none:
             break
         case .apply(let target):
+            let size = CGSize(width: pointsWide, height: pointsHigh)
+            guard DisplayArrangement.fits(CGRect(origin: target, size: size), excluding: id) else {
+                // A stale origin may overlap the physical desktop. WindowServer
+                // would snap it back anyway, so keep the valid position it chose.
+                originRestore.settled(at: origin)
+                return
+            }
             var config: CGDisplayConfigRef?
             guard CGBeginDisplayConfiguration(&config) == .success else { return }
             CGConfigureDisplayOrigin(config, id, Int32(target.x), Int32(target.y))
-            let err = CGCompleteDisplayConfiguration(config, .permanently)
+            // DisplayArrangement persists positions per device. A permanent CG
+            // commit can reapply the physical screen's color/HDR configuration.
+            let err = CGCompleteDisplayConfiguration(config, .forSession)
             let settled = CGDisplayBounds(id).origin
             originRestore.settled(at: settled)
             Log.info("display \(id) origin (\(Int(origin.x)),\(Int(origin.y))) → restored "

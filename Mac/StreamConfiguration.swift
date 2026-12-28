@@ -346,3 +346,56 @@ struct FrameRateLimiter {
         return true
     }
 }
+
+
+/// WindowServer may deliver queued frames from before a display topology
+/// change. The rest of the pipeline stays attached to its virtual screen.
+struct DisplayLayoutFrameGate {
+    private(set) var suspended = false
+    // A display reconfiguration can stall WindowServer after the commit has
+    // returned. Wait for a continuous run of recent frames before ending
+    // catch-up. The deadline also covers streams with an unrelated PTS clock.
+    private var committedAt: Double?
+    private var freshSince: Double?
+    private var previousFresh: Double?
+
+    mutating func begin() {
+        suspended = true
+        clearTransition()
+    }
+
+    mutating func finish(at time: Double, changed: Bool) {
+        suspended = false
+        clearTransition()
+        if changed && time.isFinite { committedAt = time }
+    }
+
+    mutating func accepts(pts: Double, now hostTime: @autoclosure () -> Double) -> Bool {
+        guard !suspended else { return false }
+        guard let committedAt else { return true }
+        let now = hostTime()
+        if now >= committedAt + 8 || !pts.isFinite {
+            clearTransition()
+            return true
+        }
+        guard pts >= max(committedAt - 0.008, now - 0.045) else {
+            freshSince = nil
+            previousFresh = nil
+            return false
+        }
+
+        if let previousFresh, now - previousFresh <= 0.12, let freshSince {
+            if now - freshSince >= 2 { clearTransition() }
+        } else {
+            freshSince = now
+        }
+        if self.committedAt != nil { previousFresh = now }
+        return true
+    }
+
+    private mutating func clearTransition() {
+        committedAt = nil
+        freshSince = nil
+        previousFresh = nil
+    }
+}

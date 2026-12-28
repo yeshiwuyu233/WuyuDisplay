@@ -87,7 +87,8 @@ struct StreamQuickControls: View {
 
     @State private var menuTouch = StreamMenuTouch()
     @State private var dragOffset: CGSize?
-    @State private var expanded = false
+    @Binding var expanded: Bool
+    let pointerDeviceAvailable: Bool
     @State private var page: Page?
 
     private var animation: Animation {
@@ -270,6 +271,24 @@ struct StreamQuickControls: View {
                 } message: {
                     Text("请等待画面加载后再试。iPadOS 17.4 以下需启用 Metal 渲染器。")
                 }
+                if model.receiver.supportsIPadOnlyDisplay {
+                    let active = model.receiver.iPadOnlyDisplay
+                    row(active ? "恢复 Mac 主屏" : "仅使用 iPad 屏幕",
+                        icon: active ? "display" : "ipad", id: "iPadOnlyDisplay") {
+                        model.receiver.requestIPadOnlyDisplay(enabled: !active)
+                    }
+                    .disabled(model.receiver.iPadOnlyPending)
+                    .accessibilityHint(active ? "重新接通实体主屏"
+                                             : "断开实体主屏，窗口移到 iPad。断开连接后自动恢复。")
+                    .alert("显示器切换", isPresented: Binding(
+                        get: { model.receiver.iPadOnlyError != nil },
+                        set: { if !$0 { model.receiver.iPadOnlyError = nil } }
+                    )) {
+                        Button("好", role: .cancel) { model.receiver.iPadOnlyError = nil }
+                    } message: {
+                        Text(model.receiver.iPadOnlyError ?? "")
+                    }
+                }
                 Divider()
                 row("返回主界面", icon: "house", id: "streamHome", action: model.showConnectedHome)
             }
@@ -317,6 +336,16 @@ struct StreamQuickControls: View {
                 .accessibilityAddTraits(model.inputMode == mode ? .isSelected : [])
             }
             Divider()
+            Toggle("允许触控板跨屏", isOn: $model.trackpadOnMainDisplay)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("trackpadMainDisplay")
+                .disabled(!model.receiver.supportsCrossScreenPointer || model.inputMode == .display)
+            Text(model.receiver.supportsCrossScreenPointer
+                 ? (pointerDeviceAvailable
+                    ? "全屏时，沿 Mac 显示器排列的相邻边在两屏之间移动。点浮窗会暂停跨屏。"
+                    : "连接触控板或鼠标后可跨屏，需全屏使用。")
+                 : "更新 Mac 端的 Wuyu Display 后可使用此开关。")
+                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Toggle("贴边闲置时缩成圆点", isOn: $compact).frame(minHeight: 44)
             Button("还原画面缩放") { model.videoView?.resetZoom() }
                 .frame(minHeight: 44).accessibilityIdentifier("resetZoom")

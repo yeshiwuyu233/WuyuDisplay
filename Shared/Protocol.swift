@@ -53,10 +53,13 @@ enum WireMessage {
     // Receiver hardware keyboard & trackpad input (iPad Magic Keyboard -> Mac).
     static let key = "key"                          // receiver -> Mac: HID key down/up + modifiers
     static let keyReset = "keyReset"                // receiver -> Mac: release all held keys/modifiers
+    static let relativePointer = "relativePointer"  // receiver -> Mac: desktop pointer deltas and buttons
     static let pointer = "pointer"                  // receiver -> Mac: indirect pointer move/click/drag
 
     // Audio settings on the main control connection.
     static let audioConfig = "audioConfig"          // Mac -> receiver: speaker / mic enable flags
+    static let iPadOnlyDisplay = "iPadOnlyDisplay"          // receiver -> Mac: request exclusive iPad display
+    static let iPadOnlyDisplayStatus = "iPadOnlyDisplayStatus"  // Mac -> receiver: resulting state
     static let audioSet = "audioSet"                // receiver -> Mac: request one switch change
 }
 

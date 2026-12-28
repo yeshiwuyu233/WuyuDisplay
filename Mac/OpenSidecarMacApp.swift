@@ -48,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        IPadOnlyDisplay.shared.recoverAfterLaunch()
         // Hand the updater to the control window, which is built outside the
         // SwiftUI App scene (NSHostingView), so it can offer the same button.
         MainWindow.updater = updater
@@ -56,6 +57,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if presentation != .menuBar {
             MainWindow.show()
         }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        IPadOnlyDisplay.shared.restore()
     }
 
     // Background/Dock modes: opening the app again (Spotlight, Finder, Dock

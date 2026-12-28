@@ -11,13 +11,7 @@ let deviceKind = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
 let macAppURL = URL(string: "https://opendisplay.app/")!
 
 @main
-struct OpenSidecarPhoneApp: App {
-    var body: some Scene {
-        WindowGroup {
-            ReceiverScreen()
-        }
-    }
-}
+final class OpenSidecarPhoneApp: UIResponder, UIApplicationDelegate {}
 
 // MARK: - Shake to open settings
 
@@ -43,7 +37,13 @@ struct ReceiverScreen: View {
     @State private var showSettings = false
     @State private var showOnboarding = false
     @State private var nagDismissed = false
-    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject var sceneInput: CrossScreenPointer
+    @State private var isQuickMenuOpen = false
+
+    private var allowsCrossScreenPointer: Bool {
+        isStreaming && model.trackpadOnMainDisplay && model.receiver.supportsCrossScreenPointer
+            && model.effectiveInput != .display && !isQuickMenuOpen && !showSettings && !showOnboarding
+    }
     @AppStorage("devModeEnabled") private var devModeEnabled = false
     @AppStorage("showFPSPill") private var showFPSPill = true
     @AppStorage("showAnalytics") private var showAnalytics = false
@@ -107,7 +107,13 @@ struct ReceiverScreen: View {
         .onChange(of: metalRenderer) { enabled in
             model.receiver.setUseMetal(enabled)
         }
-        .onChange(of: scenePhase) { phase in
+        .onChange(of: allowsCrossScreenPointer) { active in
+            sceneInput.configure(receiver: model.receiver, active: active)
+        }
+        .onChange(of: isStreaming) { streaming in
+            if !streaming { isQuickMenuOpen = false }
+        }
+        .onChange(of: sceneInput.phase) { phase in
             Log.info("scenePhase -> \(String(describing: phase))")
             switch phase {
             case .active: model.sceneDidActivate()
@@ -148,6 +154,7 @@ struct ReceiverScreen: View {
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             model.start()
+            sceneInput.configure(receiver: model.receiver, active: allowsCrossScreenPointer)
             // Show the first-run hint unless the device has connected before
             // or the user already dismissed it.
             if !hasConnectedBefore && !onboardingDismissed {
@@ -189,6 +196,7 @@ struct ReceiverScreen: View {
                            receiver: model.receiver,
                            model: model,
                            inputMode: model.effectiveInput,
+                           relativePointerActive: sceneInput.engaged,
                            useMetal: metalRenderer,
                            isSettingsPresented: showSettings)
                 .id(metalRenderer)   // rebuild the layer tree on toggle
@@ -217,7 +225,8 @@ struct ReceiverScreen: View {
             if let image = model.frozenFrame {
                 FrozenFrameView(image: image) { model.frozenFrame = nil }
             } else {
-                StreamQuickControls(model: model, size: proxy.size, safeArea: proxy.safeAreaInsets)
+                StreamQuickControls(model: model, size: proxy.size, safeArea: proxy.safeAreaInsets,
+                                    expanded: $isQuickMenuOpen, pointerDeviceAvailable: sceneInput.hasMouse)
             }
         }
     }
@@ -716,6 +725,9 @@ final class ReceiverModel: ObservableObject {
     @Published var inputMode = StreamInputMode(rawValue: UserDefaults.standard.string(forKey: "streamInputMode") ?? "") ?? .normal {
         didSet { UserDefaults.standard.set(inputMode.rawValue, forKey: "streamInputMode") }
     }
+    @Published var trackpadOnMainDisplay = UserDefaults.standard.bool(forKey: "trackpadOnMainDisplay") {
+        didSet { UserDefaults.standard.set(trackpadOnMainDisplay, forKey: "trackpadOnMainDisplay") }
+    }
     var effectiveInput: StreamInputMode { frozenFrame == nil ? inputMode : .display }
 
     func freezeFrame() -> Bool {
@@ -909,6 +921,7 @@ final class ReceiverModel: ObservableObject {
 
     func showConnectedHome() {
         guard receiver.connected else { return }
+        receiver.restorePhysicalDisplayIfNeeded()
         isShowingConnectedHome = true
         receiver.sendKeyReset()
         receiver.setRenderingPaused(true)
@@ -989,6 +1002,7 @@ final class ReceiverModel: ObservableObject {
 
     func sceneDidBackground() {
         inForeground = false
+        receiver.restorePhysicalDisplayIfNeeded()
         audioEngine.stop()
         receiver.sendKeyReset()
         // Known limitation: lock detection rides the protected-data signal,
@@ -1129,6 +1143,7 @@ struct VideoLayerView: UIViewRepresentable {
     let receiver: StreamReceiver
     let model: ReceiverModel
     let inputMode: StreamInputMode
+    let relativePointerActive: Bool
     let useMetal: Bool
     let isSettingsPresented: Bool
 
@@ -1141,6 +1156,7 @@ struct VideoLayerView: UIViewRepresentable {
         view.model = model
         model.videoView = view
         view.setInputMode(inputMode)
+        view.setRelativePointerActive(relativePointerActive)
         view.isSettingsPresented = isSettingsPresented
 
         Log.info("video view: metal=\(useMetal)")
@@ -1258,6 +1274,7 @@ struct VideoLayerView: UIViewRepresentable {
             uiView.claimKeyboardFocusIfReady()
         }
         uiView.setInputMode(inputMode)
+        uiView.setRelativePointerActive(relativePointerActive)
         uiView.updateVideoSize(receiver.videoSize)
     }
 
@@ -1662,26 +1679,34 @@ struct VideoLayerView: UIViewRepresentable {
             touch.type == .pencil
         }
 
+        private var relativePointerActive = false
+
+        func setRelativePointerActive(_ active: Bool) {
+            guard relativePointerActive != active else { return }
+            if activePointerButton != nil { receiver?.sendKeyReset() }
+            activePointerButton = nil
+            lastTrackpadPan = .zero
+            relativePointerActive = active
+        }
+
         @objc func didPointerHover(_ recognizer: UIHoverGestureRecognizer) {
-            guard inputMode != .display, !isSettingsPresented else { return }
+            guard !relativePointerActive, inputMode != .display, !isSettingsPresented else { return }
             claimKeyboardFocusIfReady()
             guard recognizer.state == .began || recognizer.state == .changed,
                   let n = normalized(recognizer.location(in: self)) else { return }
-            lastNorm = n
             let mods = Self.remoteModifiers(from: recognizer.modifierFlags)
             receiver?.sendPointer(phase: "move", button: activePointerButton ?? 0,
                                   x: n.x, y: n.y, modifiers: mods)
         }
 
         @objc func didTrackpadScroll(_ recognizer: UIPanGestureRecognizer) {
-            guard inputMode != .display, !isSettingsPresented else { return }
+            guard !relativePointerActive, inputMode != .display, !isSettingsPresented else { return }
             guard let video = receiver?.videoSize, video != .zero else { return }
             let mods = Self.remoteModifiers(from: recognizer.modifierFlags)
             switch recognizer.state {
             case .began:
                 lastTrackpadPan = .zero
                 if let n = normalized(recognizer.location(in: self)) {
-                    lastNorm = n
                     receiver?.sendPointer(phase: "move", button: activePointerButton ?? 0,
                                           x: n.x, y: n.y, modifiers: mods)
                 }
@@ -1700,11 +1725,10 @@ struct VideoLayerView: UIViewRepresentable {
 
         @objc func didSecondaryTap(_ recognizer: UITapGestureRecognizer) {
             let direct = recognizer.numberOfTouchesRequired == 2
-            guard !isSettingsPresented, inputMode != .display, !direct || inputMode == .normal,
+            guard (direct || !relativePointerActive), !isSettingsPresented, inputMode != .display, !direct || inputMode == .normal,
                   recognizer.state == .ended,
                   CFAbsoluteTimeGetCurrent() - lastSecondaryTouchTime > 0.25,
                   let n = normalized(recognizer.location(in: self)) else { return }
-            lastNorm = n
             let mods = Self.remoteModifiers(from: recognizer.modifierFlags)
             if direct { Log.info("Two-finger secondary click") }
             receiver?.sendPointer(phase: "down", button: 1, x: n.x, y: n.y, modifiers: mods)
@@ -1712,10 +1736,10 @@ struct VideoLayerView: UIViewRepresentable {
         }
 
         private func handleIndirectPointer(_ phase: String, _ touches: Set<UITouch>, _ event: UIEvent?) {
+            guard !relativePointerActive else { return }
             claimKeyboardFocusIfReady()
             guard let touch = touches.first,
                   let norm = normalized(touch.location(in: self)) else { return }
-            lastNorm = norm
             let mods = Self.remoteModifiers(from: event?.modifierFlags ?? [])
             let mask = event?.buttonMask ?? []
             let buttonFromMask = mask.contains(.secondary) ? 1 : 0
@@ -1727,11 +1751,10 @@ struct VideoLayerView: UIViewRepresentable {
                 receiver?.sendPointer(phase: "down", button: buttonFromMask,
                                       x: norm.x, y: norm.y, modifiers: mods)
             case "moved":
-                let btn = activePointerButton ?? buttonFromMask
+                guard let btn = activePointerButton else { return }
                 if let event {
                     for t in event.samples(for: touch) {
                         if let n = normalized(t.location(in: self)) {
-                            lastNorm = n
                             receiver?.sendPointer(phase: "drag", button: btn,
                                                   x: n.x, y: n.y, modifiers: mods)
                         }
@@ -1741,7 +1764,7 @@ struct VideoLayerView: UIViewRepresentable {
                                           x: norm.x, y: norm.y, modifiers: mods)
                 }
             case "ended", "cancelled":
-                let btn = activePointerButton ?? buttonFromMask
+                guard let btn = activePointerButton else { return }
                 activePointerButton = nil
                 receiver?.sendPointer(phase: "up", button: btn,
                                       x: norm.x, y: norm.y, modifiers: mods)

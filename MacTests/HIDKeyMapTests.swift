@@ -2,6 +2,35 @@ import CoreGraphics
 import XCTest
 
 final class HIDKeyMapTests: XCTestCase {
+    func testTrackpadCoordinatesStayOnTheSelectedDisplay() {
+        let main = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let extended = CGRect(x: -1194, y: 0, width: 1194, height: 834)
+        XCTAssertEqual(InputInjector.pointerLocation(x: 0.5, y: 0.5, in: main), CGPoint(x: 960, y: 540))
+        XCTAssertEqual(InputInjector.pointerLocation(x: 0.5, y: 0.5, in: extended), CGPoint(x: -597, y: 417))
+        XCTAssertEqual(InputInjector.pointerLocation(x: 1, y: 1, in: extended), CGPoint(x: -1, y: 833))
+        XCTAssertEqual(InputInjector.pointerLocation(x: -0.3, y: 1.3, in: main), CGPoint(x: 0, y: 1079))
+    }
+
+    func testCrossScreenPointerOnlyCrossesTheSharedEdge() {
+        let main = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let ipad = CGRect(x: -1194, y: 120, width: 1194, height: 834)
+        func move(_ x: Double, _ y: Double, dx: Double, dy: Double = 0) -> CGPoint {
+            InputInjector.crossScreenLocation(from: CGPoint(x: x, y: y), dx: dx, dy: dy,
+                                               extended: ipad, main: main)
+        }
+        XCTAssertEqual(move(-300, 400, dx: 30), CGPoint(x: -270, y: 400))
+        XCTAssertEqual(move(-3, 400, dx: 8), CGPoint(x: 5, y: 400))
+        XCTAssertEqual(move(135, 400, dx: -24), CGPoint(x: 111, y: 400))
+        XCTAssertEqual(move(4, 400, dx: -10), CGPoint(x: -6, y: 400))
+        XCTAssertEqual(move(4, 1000, dx: -10), CGPoint(x: 0, y: 1000))
+        // The end point is on the iPad but the motion hits the shared axis
+        // below that display, so stay on the Mac instead of jumping across.
+        XCTAssertEqual(move(2, 1010, dx: -20, dy: -100), CGPoint(x: 0, y: 910))
+        let above = CGRect(x: 320, y: -834, width: 1194, height: 834)
+        XCTAssertEqual(InputInjector.crossScreenLocation(from: CGPoint(x: 500, y: -4), dx: 0, dy: 10,
+                                                         extended: above, main: main), CGPoint(x: 500, y: 6))
+    }
+
     func testMapsCommonLettersDigitsAndEditingKeys() {
         XCTAssertEqual(HIDKeyMap.macKeyCode(forHID: 0x04), 0x00) // A
         XCTAssertEqual(HIDKeyMap.macKeyCode(forHID: 0x06), 0x08) // C

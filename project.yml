@@ -169,6 +169,7 @@ targets:
       - Mac/VideoEncoder.swift
       - Mac/MacSender.swift
       - Mac/VirtualDisplay.swift
+      - Mac/IPadOnlyDisplay.swift
       - Mac/HIDKeyMap.swift
       - Mac/AudioPipeline.swift
       - Mac/SystemSpeakerTap.swift
@@ -232,6 +233,13 @@ targets:
         # no such cap.
         CADisableMinimumFrameDurationOnPhone: true
         UIApplicationSupportsIndirectInputEvents: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Wuyu Receiver
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).ReceiverSceneDelegate
+
         NSLocalNetworkUsageDescription: Wuyu Display advertises itself on the local network so your Mac can connect over WiFi.
         NSMicrophoneUsageDescription: Wuyu Display captures your iPad microphone so you can use it as an input device on your Mac.
         NSBonjourServices: ["_wuyudisplay._tcp"]
