@@ -37,8 +37,8 @@ settings:
     # Version defaults for local builds. CI overrides both via xcargs:
     # MARKETING_VERSION from the release tag, CURRENT_PROJECT_VERSION from
     # the GitHub Actions run number (monotonic, keeps TestFlight builds unique).
-    MARKETING_VERSION: "1.37.1"
-    CURRENT_PROJECT_VERSION: "9999"
+    MARKETING_VERSION: "1.37.2"
+    CURRENT_PROJECT_VERSION: "10000"
 targets:
   OpenSidecarMac:
     type: application

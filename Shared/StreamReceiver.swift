@@ -97,6 +97,8 @@ final class StreamReceiver: ObservableObject {
     @Published var status = "Starting…"
     @Published var fps = 0
     @Published var connected = false
+    @Published private(set) var reconnectingVideo = false
+    @Published private(set) var hasVideoPicture = false
     @Published var videoSize = CGSize.zero   // for touch coordinate mapping
     @Published var perf = PerfStats()
     // Compatibility signal from the connected Mac (issue #132). Nil = no signal.
@@ -125,6 +127,9 @@ final class StreamReceiver: ObservableObject {
     // an untracked silent socket would sit parked forever and could even
     // adopt into a receiver that was stopped in the meantime.
     private var pendingConnections: [NWConnection] = []
+    private let keepsPictureOnReconnect: Bool
+    private var submittedVideoFrame = false
+    private var videoRecovery: DispatchWorkItem?
     // What the last hello advertised, to notice a cable appearing
     // mid-session: plugging one creates new interfaces, and a sender can
     // only probe addresses it has been told about.
@@ -330,6 +335,9 @@ final class StreamReceiver: ObservableObject {
             : nil
         queue.async {
             self.presentedThisWindow += 1
+            if self.videoRecovery != nil, self.connection != nil, self.lastFrameAt != nil {
+                self.finishVideoRecovery()
+            }
             guard let captureMs, let presentedWallMs, let offset = self.clockOffsetMs else { return }
             let photon = (presentedWallMs + offset) - captureMs
             if photon > -50, photon < 5000 {
@@ -500,8 +508,9 @@ final class StreamReceiver: ObservableObject {
     init(displayLayer: AVSampleBufferDisplayLayer, deviceKind: String,
          fallbackServiceName: String,
          maxEncodeWide: Int? = nil, maxEncodeHigh: Int? = nil,
-         hevcCapability: VideoCapability? = nil) {
+         hevcCapability: VideoCapability? = nil, keepsPictureOnReconnect: Bool = false) {
         self.displayLayer = displayLayer
+        self.keepsPictureOnReconnect = keepsPictureOnReconnect
         self.hevcCapability = hevcCapability
         self.deviceKind = deviceKind
         self.fallbackServiceName = fallbackServiceName
@@ -597,6 +606,9 @@ final class StreamReceiver: ObservableObject {
                 finished = true
                 self.connection?.cancel()
                 self.connection = nil
+                self.pendingConnections.forEach { $0.cancel() }
+                self.pendingConnections.removeAll()
+                self.discardHeldPicture()
                 self.listener?.cancel()
                 self.listener = nil
                 self.listenerHealthy = false
@@ -624,6 +636,8 @@ final class StreamReceiver: ObservableObject {
         listener?.cancel()
         listener = nil
         listenerHealthy = false
+        pendingConnections.forEach { $0.cancel() }
+        pendingConnections.removeAll()
         startListener()
     }
 
@@ -840,57 +854,7 @@ final class StreamReceiver: ObservableObject {
         listener?.newConnectionHandler = { [weak self] conn in
             guard let self else { return }
             Log.info("new connection from \(String(describing: conn.endpoint))")
-            // usbmux-forwarded (cable) connections arrive from loopback;
-            // anything else came over the network.
-            let peer = String(describing: conn.endpoint)
-            self.transport = (peer.hasPrefix("127.0.0.1") || peer.hasPrefix("::1")
-                              || peer.hasPrefix("localhost")) ? "USB" : "WiFi"
-            // A Bonjour dial races IPv6 and IPv4 and both handshakes can
-            // complete; the sender cancels its loser within milliseconds.
-            // Adopting every newcomer at once evicted the winner for a
-            // connection that was already dying (seen in the field as a
-            // reset-by-peer storm). With a connection in hand, a newcomer
-            // has to stay alive for a moment before it replaces it.
-            // A closed socket still reads as .ready until a receive hits
-            // EOF, so the proof is bytes: greet the newcomer and adopt it
-            // the moment it streams something back; a socket that closes
-            // or errors first is discarded and the session stays put.
-            if let current = self.connection, current.state != .cancelled,
-               !Self.isFailed(current.state) {
-                self.pendingConnections.append(conn)
-                conn.stateUpdateHandler = { [weak self] state in
-                    guard let self, case .ready = state else { return }
-                    // This socket has not won the session yet. Keep cursor UDP
-                    // out of its provisional hello: otherwise its flow could
-                    // arrive before adopt(), then be indistinguishable from
-                    // the old session's flow that adopt must retire.
-                    self.sendHello(on: conn, includeCursorPort: false)
-                    conn.receive(minimumIncompleteLength: 1, maximumLength: 1 << 18) {
-                        [weak self] data, _, isComplete, error in
-                        guard let self else { return }
-                        // Only a still-tracked candidate may adopt: adoption
-                        // of a rival and stop() both clear the list, so a
-                        // late callback can't evict a session or resurrect a
-                        // stopped receiver.
-                        guard self.pendingConnections.contains(where: { $0 === conn }) else {
-                            conn.cancel()
-                            return
-                        }
-                        self.pendingConnections.removeAll { $0 === conn }
-                        if let data, !data.isEmpty {
-                            self.adopt(conn, greeted: true, initialData: data)
-                        } else {
-                            Log.info("ignored a twin connection that closed at once"
-                                     + (error.map { " (\($0))" } ?? ""))
-                            conn.cancel()
-                        }
-                        _ = isComplete
-                    }
-                }
-                conn.start(queue: self.queue)
-            } else {
-                self.adopt(conn)
-            }
+            self.checkCandidate(conn)
         }
         listener?.stateUpdateHandler = { [weak self] state in
             guard let self else { return }
@@ -912,13 +876,59 @@ final class StreamReceiver: ObservableObject {
         startCursorListener()
     }
 
-    /// Make `conn` the session: replace any existing connection and reset
-    /// decoder state. `greeted` marks a newcomer that got a provisional hello
-    /// without the cursor port while it proved itself (see the listener), with
-    /// the bytes it sent back in `initialData`. Once adopted, the full hello
-    /// opens a cursor flow that unambiguously belongs to this session.
-    private func adopt(_ conn: NWConnection, greeted: Bool = false, initialData: Data? = nil) {
-        if greeted { Log.info("newcomer proved itself — adopting it as the session") }
+    private func checkCandidate(_ conn: NWConnection) {
+        guard pendingConnections.count < 8 else { conn.cancel(); return }
+        pendingConnections.append(conn)
+        conn.stateUpdateHandler = { [weak self] state in
+            guard let self, self.pendingConnections.contains(where: { $0 === conn }) else { return }
+            switch state {
+            case .failed, .cancelled: self.rejectCandidate(conn); return
+            case .ready: break
+            default: return
+            }
+            // Keep cursor UDP off a provisional connection until it wins.
+            self.sendHello(on: conn, includeCursorPort: false)
+            conn.receive(minimumIncompleteLength: 4, maximumLength: 4) { [weak self] header, _, ended, error in
+                guard let self, self.pendingConnections.contains(where: { $0 === conn }) else { return }
+                guard !ended, error == nil, let header,
+                      let length = StreamCandidateFrame.payloadLength(header) else {
+                    self.rejectCandidate(conn)
+                    return
+                }
+                let count = min(length, StreamCandidateFrame.proofLimit)
+                conn.receive(minimumIncompleteLength: count, maximumLength: count) { [weak self] prefix, _, ended, error in
+                    guard let self, self.pendingConnections.contains(where: { $0 === conn }) else { return }
+                    guard !ended, error == nil, let prefix,
+                          StreamCandidateFrame.isSenderResponse(prefix, payloadLength: length) else {
+                        self.rejectCandidate(conn)
+                        return
+                    }
+                    self.adopt(conn, initialData: header + prefix)
+                }
+            }
+        }
+        conn.start(queue: queue)
+        queue.asyncAfter(deadline: .now() + 3) { [weak self, weak conn] in
+            guard let self, let conn else { return }
+            self.rejectCandidate(conn)
+        }
+    }
+
+    private func rejectCandidate(_ conn: NWConnection) {
+        guard let index = pendingConnections.firstIndex(where: { $0 === conn }) else { return }
+        pendingConnections.remove(at: index)
+        conn.stateUpdateHandler = nil
+        conn.cancel()
+        Log.info("ignored connection without a valid stream response")
+    }
+
+    /// Only a proved peer may replace a session or change its transport.
+    private func adopt(_ conn: NWConnection, initialData: Data) {
+        Log.info("newcomer sent a valid stream response — adopting it as the session")
+        let peer = String(describing: conn.endpoint)
+        transport = (peer.hasPrefix("127.0.0.1") || peer.hasPrefix("::1")
+                     || peer.hasPrefix("localhost")) ? "USB" : "WiFi"
+        beginVideoRecovery()
         stopUSBAudio()
         connection?.cancel()
         connection = conn
@@ -983,22 +993,11 @@ final class StreamReceiver: ObservableObject {
             default: break
             }
         }
-        if conn.state == .ready {
-            onReady()   // already up: the handler will not fire again
-        } else {
-            conn.start(queue: queue)
-        }
-        if let initialData, !initialData.isEmpty {
-            bytesThisWindow += initialData.count
-            buffer.append(initialData)
-            drainFrames()
-        }
+        onReady()
+        bytesThisWindow += initialData.count
+        buffer.append(initialData)
+        drainFrames()
         receive(on: conn)
-    }
-
-    private static func isFailed(_ state: NWConnection.State) -> Bool {
-        if case .failed = state { return true }
-        return false
     }
 
     // MARK: - Liveness (ping + watchdog)
@@ -1146,7 +1145,7 @@ final class StreamReceiver: ObservableObject {
                 sps = nil
                 pps = nil
                 formatDesc = nil
-                displayLayer.flushAndRemoveImage()
+                resetVideoLayer()
             }
             let width = obj["width"] as? Int ?? 0
             let height = obj["height"] as? Int ?? 0
@@ -1247,11 +1246,7 @@ final class StreamReceiver: ObservableObject {
         encodeWindow.removeAll(keepingCapacity: true)
         e2eRing.removeAll(keepingCapacity: true)
         _ = drainInputEvents()
-        // The normal AVSampleBufferDisplayLayer path must never inherit the
-        // previous session's last frame. The cursor is a separate channel, so
-        // retaining that image can otherwise look like a live desktop even
-        // when video setup failed.
-        displayLayer.flushAndRemoveImage()
+        resetVideoLayer()
         if let session = decompressionSession {
             VTDecompressionSessionInvalidate(session)
             decompressionSession = nil
@@ -1600,13 +1595,19 @@ final class StreamReceiver: ObservableObject {
                 self.bytesThisWindow += data.count
                 self.buffer.append(data)
                 self.drainFrames()
+                guard self.connection === conn else { return }
             }
             if let error {
                 Log.info("receive error: \(error)")
+                conn.cancel()
+                self.connection = nil
+                self.setConnected(false)
                 return
             }
             if isComplete {
                 Log.info("peer closed connection")
+                conn.cancel()
+                self.connection = nil
                 self.setConnected(false)
                 return
             }
@@ -1635,15 +1636,13 @@ final class StreamReceiver: ObservableObject {
         }
     }
 
-    private static let maxFrameBytes = 16 * 1024 * 1024
-
     private func drainFrames() {
         // Cursor-based drain so we only compact the buffer once per batch.
         var cursor = buffer.startIndex
         while buffer.distance(from: cursor, to: buffer.endIndex) >= 4 {
             let len = buffer[cursor..<buffer.index(cursor, offsetBy: 4)]
                 .withUnsafeBytes { Int(UInt32(bigEndian: $0.loadUnaligned(as: UInt32.self))) }
-            guard len > 0, len <= Self.maxFrameBytes else {
+            guard len > 0, len <= StreamCandidateFrame.maximumLength else {
                 Log.info("stream framing error: invalid frame length \(len) — dropping connection")
                 buffer.removeAll(keepingCapacity: false)
                 connection?.cancel()
@@ -1758,7 +1757,7 @@ final class StreamReceiver: ObservableObject {
             }
         }
         if formatDesc == nil, let sps, let pps, streamCodec != "hevc" || vps != nil {
-            displayLayer.flushAndRemoveImage()   // drop the previous format's last image
+            resetVideoLayer()
             if streamCodec == "hevc", let vps {
                 buildHEVCFormatDescription(vps: vps, sps: sps, pps: pps)
             } else if streamCodec == "h264" {
@@ -1907,6 +1906,12 @@ final class StreamReceiver: ObservableObject {
             onFrameEnqueued?()
             displayLayer.enqueue(sample)
         }
+
+        if keepsPictureOnReconnect, !submittedVideoFrame {
+            submittedVideoFrame = true
+            DispatchQueue.main.async { self.hasVideoPicture = true }
+        }
+        if videoRecovery != nil, !metal { finishVideoRecovery() }
 
         if traceVideoCadence {
             recordCadence(captureMs: captureMs, sendMs: sendMs, arrival: arrival,
@@ -2163,7 +2168,46 @@ final class StreamReceiver: ObservableObject {
         DispatchQueue.main.async { self.status = text }
     }
 
+    private func resetVideoLayer() {
+        if videoRecovery != nil { displayLayer.flush() }
+        else { displayLayer.flushAndRemoveImage() }
+    }
+
+    private func beginVideoRecovery() {
+        guard keepsPictureOnReconnect, submittedVideoFrame, !renderingPaused, videoRecovery == nil else { return }
+        Log.info("video reconnect: holding the last frame")
+        DispatchQueue.main.async { self.reconnectingVideo = true }
+        let expiry = DispatchWorkItem { [weak self] in
+            guard let self, self.videoRecovery != nil else { return }
+            Log.info("video reconnect: hold expired")
+            self.discardHeldPicture()
+        }
+        videoRecovery = expiry
+        queue.asyncAfter(deadline: .now() + 3, execute: expiry)
+    }
+
+    private func finishVideoRecovery() {
+        videoRecovery?.cancel()
+        videoRecovery = nil
+        Log.info("video reconnect: fresh frame received")
+        DispatchQueue.main.async { self.reconnectingVideo = false }
+    }
+
+    private func discardHeldPicture() {
+        videoRecovery?.cancel()
+        videoRecovery = nil
+        submittedVideoFrame = false
+        displayLayer.flushAndRemoveImage()
+        if keepsPictureOnReconnect {
+            DispatchQueue.main.async {
+                self.hasVideoPicture = false
+                self.reconnectingVideo = false
+            }
+        }
+    }
+
     private func setConnected(_ value: Bool) {
+        if !value { beginVideoRecovery() }
         DispatchQueue.main.async {
             self.connected = value
             if !value {

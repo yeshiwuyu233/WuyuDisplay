@@ -102,3 +102,56 @@ struct VideoCapability: Codable, Equatable {
         self.maxPixelsPerSecond = maxPixelsPerSecond
     }
 }
+
+/// Check a candidate's first framed response before it can replace a session.
+enum StreamCandidateFrame {
+    static let maximumLength = 16 * 1024 * 1024
+    static let proofLimit = 32 * 1024
+
+    static func payloadLength(_ header: Data) -> Int? {
+        guard header.count == 4 else { return nil }
+        let length = header.withUnsafeBytes { Int(UInt32(bigEndian: $0.loadUnaligned(as: UInt32.self))) }
+        return (1...maximumLength).contains(length) ? length : nil
+    }
+
+    static func isSenderResponse(_ prefix: Data, payloadLength: Int) -> Bool {
+        guard prefix.count == min(payloadLength, proofLimit) else { return false }
+        if isVideoPrefix(prefix) { return true }
+        if prefix.first == UInt8(ascii: "{"),
+           let end = prefix.prefix(256).firstIndex(of: UInt8(ascii: "}")) {
+            let afterMetadata = prefix.index(after: end)
+            if isVideoPrefix(prefix[afterMetadata...]),
+               let metadata = (try? JSONSerialization.jsonObject(with: Data(prefix[...end]))) as? [String: Any],
+               metadata["cap"] is NSNumber, metadata["snd"] is NSNumber {
+                return true
+            }
+        }
+
+        guard prefix.count == payloadLength else { return false }
+        if AudioWire.isSpeakerPacket(prefix) { return AudioWire.decode(prefix) != nil }
+        guard let obj = (try? JSONSerialization.jsonObject(with: prefix)) as? [String: Any],
+              let type = obj["type"] as? String else { return false }
+        switch type {
+        case WireMessage.welcome, WireMessage.streamConfig, WireMessage.audioConfig,
+             WireMessage.updateRequired, "cursorImg", "ping", "pong", "cursor", "speakerTiming":
+            return true
+        default:
+            return false
+        }
+    }
+
+    private static func isVideoPrefix(_ data: Data) -> Bool {
+        let start: Int
+        if data.starts(with: [0, 0, 0, 1]) { start = 4 }
+        else if data.starts(with: [0, 0, 1]) { start = 3 }
+        else { return false }
+        guard data.count > start else { return false }
+        let index = data.index(data.startIndex, offsetBy: start)
+        let header = data[index]
+        guard header & 0x80 == 0 else { return false }
+        if (1...23).contains(header & 0x1f) { return true }
+        return (32...34).contains((header >> 1) & 0x3f) && data.count > start + 1
+            && data[data.index(after: index)] & 0x07 != 0
+    }
+
+}

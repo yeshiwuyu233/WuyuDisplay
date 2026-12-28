@@ -10,13 +10,13 @@
 
 [![Platform](https://img.shields.io/badge/平台-macOS_14%2B_%7C_iPadOS_15%2B-1B365D?style=flat-square)](COMPATIBILITY.md)
 [![Capture](https://img.shields.io/badge/核心-ScreenCaptureKit_%2B_VideoToolbox-2A7B88?style=flat-square)](#数据怎么走)
-[![Release](https://img.shields.io/badge/版本-v1.37.1--wuyu.4-C8962E?style=flat-square)](https://github.com/yeshiwuyu233/WuyuDisplay/releases)
+[![Release](https://img.shields.io/badge/版本-v1.37.2--wuyu.1-C8962E?style=flat-square)](https://github.com/yeshiwuyu233/WuyuDisplay/releases)
 [![Swift](https://img.shields.io/badge/语言-Swift-3776AB?style=flat-square)](project.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-64748B?style=flat-square)](LICENSE)
 
 [首次连接](#首次连接) · [功能与操作](#功能与操作) · [兼容性](#兼容性) · [开发过程](#开发过程) · [构建与贡献](#构建与贡献)
 
-[下载 Mac 通用 DMG](https://github.com/yeshiwuyu233/WuyuDisplay/releases/download/v1.37.1-wuyu.4/WuyuDisplay-macOS-universal.dmg) · [下载 iPad IPA](https://github.com/yeshiwuyu233/WuyuDisplay/releases/download/v1.37.1-wuyu.4/WuyuDisplay-iPad-unsigned.ipa) · [安装与构建](BUILD.md) · [发行记录与校验值](https://github.com/yeshiwuyu233/WuyuDisplay/releases)
+[下载 Mac 通用 DMG](https://github.com/yeshiwuyu233/WuyuDisplay/releases/download/v1.37.2-wuyu.1/WuyuDisplay-macOS-universal.dmg) · [下载 iPad IPA](https://github.com/yeshiwuyu233/WuyuDisplay/releases/download/v1.37.2-wuyu.1/WuyuDisplay-iPad-unsigned.ipa) · [安装与构建](BUILD.md) · [发行记录与校验值](https://github.com/yeshiwuyu233/WuyuDisplay/releases)
 
 </div>
 

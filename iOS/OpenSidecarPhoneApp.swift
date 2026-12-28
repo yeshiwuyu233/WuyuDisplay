@@ -41,7 +41,8 @@ struct ReceiverScreen: View {
     @State private var isQuickMenuOpen = false
 
     private var allowsCrossScreenPointer: Bool {
-        isStreaming && model.trackpadOnMainDisplay && model.receiver.supportsCrossScreenPointer
+        isStreaming && model.receiver.connected && !model.receiver.reconnectingVideo
+            && model.trackpadOnMainDisplay && model.receiver.supportsCrossScreenPointer
             && model.effectiveInput != .display && !isQuickMenuOpen && !showSettings && !showOnboarding
     }
     @AppStorage("devModeEnabled") private var devModeEnabled = false
@@ -53,9 +54,9 @@ struct ReceiverScreen: View {
     @AppStorage("hasConnectedBefore") private var hasConnectedBefore = false
     @AppStorage("onboardingDismissed") private var onboardingDismissed = false
 
-    // Streaming = connected and the video format is known.
     private var isStreaming: Bool {
-        model.receiver.connected && model.receiver.videoSize != .zero && !model.isShowingConnectedHome
+        (model.receiver.reconnectingVideo || (model.receiver.connected && model.receiver.hasVideoPicture))
+            && !model.isShowingConnectedHome
     }
 
     // Below the force floor → present the blocking gate (issue #135). The
@@ -790,7 +791,8 @@ final class ReceiverModel: ObservableObject {
         self.decodesHEVC = decodesHEVC
         receiver = StreamReceiver(displayLayer: AVSampleBufferDisplayLayer(),
                                   deviceKind: deviceKind,
-                                  fallbackServiceName: UIDevice.current.name)
+                                  fallbackServiceName: UIDevice.current.name,
+                                  keepsPictureOnReconnect: true)
         receiver.setRequestedStreamQuality(picturePreset.wireValue)
         // Seed with the whole screen in landscape; the view replaces it with
         // its window size on first layout, before any Mac connects.

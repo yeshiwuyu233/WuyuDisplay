@@ -10,13 +10,13 @@
 
 [![Platform](https://img.shields.io/badge/Platform-macOS_14%2B_%7C_iPadOS_15%2B-1B365D?style=flat-square)](COMPATIBILITY.md#english)
 [![Capture](https://img.shields.io/badge/Engine-ScreenCaptureKit_%2B_VideoToolbox-2A7B88?style=flat-square)](#how-data-moves)
-[![Release](https://img.shields.io/badge/Release-v1.37.1--wuyu.4-C8962E?style=flat-square)](https://github.com/yeshiwuyu233/WuyuDisplay/releases)
+[![Release](https://img.shields.io/badge/Release-v1.37.2--wuyu.1-C8962E?style=flat-square)](https://github.com/yeshiwuyu233/WuyuDisplay/releases)
 [![Swift](https://img.shields.io/badge/Language-Swift-3776AB?style=flat-square)](project.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-64748B?style=flat-square)](LICENSE)
 
 [Quick Start](#quick-start) · [Features & Controls](#features-and-controls) · [Compatibility](#compatibility) · [Development Story](#development-story) · [Build & Contribute](#build-and-contribute)
 
-[Download Universal Mac DMG](https://github.com/yeshiwuyu233/WuyuDisplay/releases/download/v1.37.1-wuyu.4/WuyuDisplay-macOS-universal.dmg) · [Download iPad IPA](https://github.com/yeshiwuyu233/WuyuDisplay/releases/download/v1.37.1-wuyu.4/WuyuDisplay-iPad-unsigned.ipa) · [Install & Build](BUILD.md#english) · [Releases & Checksums](https://github.com/yeshiwuyu233/WuyuDisplay/releases)
+[Download Universal Mac DMG](https://github.com/yeshiwuyu233/WuyuDisplay/releases/download/v1.37.2-wuyu.1/WuyuDisplay-macOS-universal.dmg) · [Download iPad IPA](https://github.com/yeshiwuyu233/WuyuDisplay/releases/download/v1.37.2-wuyu.1/WuyuDisplay-iPad-unsigned.ipa) · [Install & Build](BUILD.md#english) · [Releases & Checksums](https://github.com/yeshiwuyu233/WuyuDisplay/releases)
 
 </div>
 
