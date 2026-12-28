@@ -10,13 +10,13 @@
 
 [![Platform](https://img.shields.io/badge/Platform-macOS_14%2B_%7C_iPadOS_15%2B-1B365D?style=flat-square)](COMPATIBILITY.md#english)
 [![Capture](https://img.shields.io/badge/Engine-ScreenCaptureKit_%2B_VideoToolbox-2A7B88?style=flat-square)](#how-data-moves)
-[![Release](https://img.shields.io/badge/Release-v1.37.1--wuyu.3-C8962E?style=flat-square)](https://github.com/yeshiwuyu233/WuyuDisplay/releases)
+[![Release](https://img.shields.io/badge/Release-v1.37.1--wuyu.4-C8962E?style=flat-square)](https://github.com/yeshiwuyu233/WuyuDisplay/releases)
 [![Swift](https://img.shields.io/badge/Language-Swift-3776AB?style=flat-square)](project.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-64748B?style=flat-square)](LICENSE)
 
 [Quick Start](#quick-start) · [Features & Controls](#features-and-controls) · [Compatibility](#compatibility) · [Development Story](#development-story) · [Build & Contribute](#build-and-contribute)
 
-[Download Universal Mac DMG](https://github.com/yeshiwuyu233/WuyuDisplay/releases/download/v1.37.1-wuyu.3/WuyuDisplay-macOS-universal.dmg) · [Download iPad IPA](https://github.com/yeshiwuyu233/WuyuDisplay/releases/download/v1.37.1-wuyu.3/WuyuDisplay-iPad-unsigned.ipa) · [Install & Build](BUILD.md#english) · [Releases & Checksums](https://github.com/yeshiwuyu233/WuyuDisplay/releases)
+[Download Universal Mac DMG](https://github.com/yeshiwuyu233/WuyuDisplay/releases/download/v1.37.1-wuyu.4/WuyuDisplay-macOS-universal.dmg) · [Download iPad IPA](https://github.com/yeshiwuyu233/WuyuDisplay/releases/download/v1.37.1-wuyu.4/WuyuDisplay-iPad-unsigned.ipa) · [Install & Build](BUILD.md#english) · [Releases & Checksums](https://github.com/yeshiwuyu233/WuyuDisplay/releases)
 
 </div>
 
@@ -43,7 +43,7 @@ The tables below include the Chinese labels shown in the current app.
 | Touch, keyboard, and trackpad | Tap with two fingers to right-click and drag with two fingers to scroll. Pinch to zoom locally up to 4×, then pan with two fingers. Choose **仅键鼠** for keyboard and pointer input or **仅显示** for view-only mode. |
 | Region monitoring | Click the dashed rectangle in the Mac’s extended-display session and select **框选监视区域**. Choose up to four areas on a separate source display, at up to 30 fps each. Selections clear on disconnect. |
 | Freeze and annotate | Open **冻结与批注**. Draw with a finger or Pencil, undo a mark, or share the image. Tap Play to resume the live view. |
-| Two-way audio | Open **声音** to manage sound. The iPad speakers can play Mac system audio. To use the iPad microphone in a Mac call, install the optional driver and select **Wuyu Display Mic**. [Driver instructions](BUILD.md#mic) |
+| Two-way audio | Open **声音** to manage sound. The iPad speakers can play Mac system audio. Install the optional driver, enable microphone standby, and select **Wuyu Display Mic** in a Mac app. iPad capture starts when a Mac app opens that input and stops when the last app releases it. [Driver instructions](BUILD.md#mic) |
 | Automatic pointer crossing | In the floating menu, open **触控与浮窗** and enable **允许触控板跨屏 (Allow trackpad crossing)** in full-screen mode. Move the Magic Keyboard pointer across the shared edge in either direction. Arrange the screens in macOS Displays settings. |
 | iPad as the only display | In an extended session with one physical Mac display, choose **仅使用 iPad 屏幕**. The Mac temporarily disconnects the physical display and moves its windows to the iPad. Choose **恢复 Mac 主屏** to restore it. Disconnecting the iPad also restores it. |
 | Return to the app home screen | Choose **返回主界面** to go back to Wuyu Display’s home screen. Use the resume button to return to the stream. |

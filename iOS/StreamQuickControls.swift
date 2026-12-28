@@ -438,7 +438,7 @@ struct ReceiverAudioControls: View {
 
         Toggle(isOn: Binding(get: { model.micEnabled },
                              set: { model.setAudioEnabled(.mic, enabled: $0) })) {
-            Label(detailed ? "iPad 麦克风（传给 Mac）" : "iPad 麦克风", systemImage: "mic")
+            Label(detailed ? "iPad 麦克风（Mac 使用时开启）" : "iPad 麦克风", systemImage: "mic")
         }
         .frame(minHeight: 44)
         .accessibilityIdentifier("streamMic")

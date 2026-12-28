@@ -264,7 +264,7 @@ final class StreamReceiver: ObservableObject {
     var onAudioPacket: ((_ packet: AudioWire.Packet, _ transport: SpeakerTransport, _ captureLagMs: Double?) -> Void)?
     /// Called on the main thread when the Mac explicitly negotiates speaker/mic audio
     /// for the current session generation.
-    var onAudioConfig: ((_ speaker: Bool, _ mic: Bool, _ supportsSync: Bool, _ generation: UInt64) -> Void)?
+    var onAudioConfig: ((_ speaker: Bool, _ mic: Bool, _ micStandby: Bool, _ supportsSync: Bool, _ generation: UInt64) -> Void)?
     /// Called on the main thread whenever the active connection is replaced or dropped,
     /// immediately revoking any prior session's audio/microphone authorization.
     var onAudioSessionReset: ((_ generation: UInt64) -> Void)?
@@ -1173,9 +1173,10 @@ final class StreamReceiver: ObservableObject {
         case WireMessage.audioConfig:
             let speaker = obj["speaker"] as? Bool ?? true
             let mic = obj["mic"] as? Bool ?? false
+            let micStandby = obj["micStandby"] as? Bool ?? mic
             let supportsSync = obj["supportsSync"] as? Bool == true
             let gen = audioConnectionGeneration
-            DispatchQueue.main.async { self.onAudioConfig?(speaker, mic, supportsSync, gen) }
+            DispatchQueue.main.async { self.onAudioConfig?(speaker, mic, micStandby, supportsSync, gen) }
         case WireMessage.portalLeave, WireMessage.portalMove, WireMessage.portalButton,
              WireMessage.portalScroll, WireMessage.portalKey, WireMessage.portalGesture,
              WireMessage.portalCancel:

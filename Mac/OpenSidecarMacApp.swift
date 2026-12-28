@@ -1266,7 +1266,7 @@ struct ContentView: View {
                         Toggle("串流时自动静音 Mac 本机扬声器", isOn: $controller.muteMacSpeaker)
                     }
                     if VirtualMicSink.supportsBundledDriver {
-                        Toggle("启用 iPad 麦克风（Wuyu Display Mic）", isOn: $controller.useIPadMic)
+                        Toggle("iPad 麦克风待命（Wuyu Display Mic）", isOn: $controller.useIPadMic)
                         HStack(alignment: .firstTextBaseline) {
                             Image(systemName: controller.micDriverReady ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                                 .foregroundStyle(controller.micDriverReady ? .green : .orange)

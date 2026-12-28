@@ -95,6 +95,8 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
     private var usbAudioDial: Task<Void, Never>?
     private var routedSpeakerTapID: UUID?
     private let micSink = VirtualMicSink()
+    private let micActivityQueue = DispatchQueue(label: "wuyu.mic.activity")
+    private var micCaptureRequested = false
     private let muteToken = UUID()
     private var pendingAudioSends = 0
     private let maxPendingAudioSends = 4
@@ -197,6 +199,8 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
                 let session = displaySession
                 Task { @MainActor in IPadOnlyDisplay.shared.restore(for: session) }
                 usbAudioPermissions.update(speaker: false, mic: false)
+                micCaptureRequested = false
+                micSink.stop()
                 stopUSBAudio()
                 stopSpeakerTap()
             }
@@ -476,20 +480,48 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
             self.speakerAudioEnabled = speaker
             self.micAudioEnabled = mic
             self.muteMacSpeakerWhileStreaming = muteMac
-            self.usbAudioPermissions.update(speaker: speaker, mic: mic)
-            if !mic { self.micSink.stop() }
+            if !mic { self.setMicCaptureRequested(false) }
             MacOutputMuter.shared.setMuted(speaker && muteMac && self.connectionReady, token: self.muteToken)
             self.sendAudioConfig()
         }
     }
 
     private func sendAudioConfig() {
-        guard connectionReady else { return }
-        let spk = speakerAudioEnabled ? "true" : "false"
-        let mic = micAudioEnabled ? "true" : "false"
-        usbAudioPermissions.update(speaker: speakerAudioEnabled, mic: micAudioEnabled)
+        let capture = micAudioEnabled && micCaptureRequested && connectionReady && !stopped
+        usbAudioPermissions.update(speaker: speakerAudioEnabled && connectionReady && !stopped, mic: capture)
+        guard connectionReady, !stopped else { return }
         if speakerAudioEnabled { startSpeakerTapIfNeeded() } else { stopSpeakerTap() }
-        sendJSONFrame("{\"type\":\"\(WireMessage.audioConfig)\",\"speaker\":\(spk),\"mic\":\(mic),\"supportsSync\":true}")
+        sendJSONFrame("{\"type\":\"\(WireMessage.audioConfig)\",\"speaker\":\(speakerAudioEnabled),\"mic\":\(capture),\"micStandby\":\(micAudioEnabled),\"supportsSync\":true}")
+    }
+
+    private func setMicCaptureRequested(_ requested: Bool) {
+        guard micCaptureRequested != requested else { return }
+        micCaptureRequested = requested
+        if requested { micSink.resume() } else { micSink.stop() }
+        Log.info("iPad mic demand: \(requested ? "active" : "idle")")
+    }
+
+    private func scheduleMicActivityCheck() {
+        queue.asyncAfter(deadline: .now() + .milliseconds(150)) { [weak self] in
+            guard let self, !self.stopped else { return }
+            guard self.connectionReady, self.helloSeenOnConnection, self.micAudioEnabled else {
+                self.scheduleMicActivityCheck()
+                return
+            }
+            let generation = self.connectionGeneration
+            self.micActivityQueue.async { [weak self] in
+                let demand = VirtualMicSink.hasActiveInputClients
+                self?.queue.async { [weak self] in
+                    guard let self, !self.stopped else { return }
+                    if self.connectionReady, self.connectionGeneration == generation, self.micAudioEnabled,
+                       self.micCaptureRequested != demand {
+                        self.setMicCaptureRequested(demand)
+                        self.sendAudioConfig()
+                    }
+                    self.scheduleMicActivityCheck()
+                }
+            }
+        }
     }
 
     private func startUSBAudioIfOffered(_ info: PhoneInfo) {
@@ -624,6 +656,7 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
             monitorsStarted = true
             schedulePing()
             scheduleWatchdog()
+            scheduleMicActivityCheck()
         }
 
         // Screen Recording permission: poll until granted. No auto-prompt at
@@ -2868,7 +2901,8 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
         lastReceived = Date()
         // Binary iPad microphone PCM ("WYMC") bypasses JSON parsing completely.
         if AudioWire.isMicPacket(payload) {
-            if micAudioEnabled, usbAudioSlot.get() == nil, let packet = AudioWire.decode(payload) {
+            if connectionReady, micAudioEnabled, micCaptureRequested, usbAudioSlot.get() == nil,
+               let packet = AudioWire.decode(payload) {
                 micSink.push(packet)
             }
             return

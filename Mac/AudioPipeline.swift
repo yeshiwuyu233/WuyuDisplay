@@ -293,6 +293,22 @@ final class VirtualMicSink {
             && deviceID(forUID: micUID) != kAudioObjectUnknown
     }
 
+    /// Read the visible input device. The hidden output sink has its own
+    /// running state, so forwarding audio cannot keep demand active.
+    static var hasActiveInputClients: Bool {
+        let device = deviceID(forUID: micUID)
+        guard device != kAudioObjectUnknown else { return false }
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var running: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(device, &address, 0, nil, &size, &running) == noErr
+            && running != 0
+    }
+
     /// Build the exact POSIX shell command used to atomically install the HAL
     /// driver. Exposed as a pure helper so unit tests validate its syntax via `sh -n`.
     static func buildInstallShellCommand(sourcePath: String) -> String {
@@ -393,7 +409,7 @@ final class VirtualMicSink {
     private var deviceID: AudioDeviceID = kAudioObjectUnknown
     private var ioProcID: AudioDeviceIOProcID?
     private var running = false
-    private var stopped = false
+    private var acceptingPackets = false
     private var loggedMissingDriver = false
     private var scratchFloat = [Float]()
 
@@ -404,8 +420,7 @@ final class VirtualMicSink {
     func push(_ packet: AudioWire.Packet) {
         guard packet.direction == .mic, packet.sampleRate == AudioWire.standardSampleRate else { return }
         lifecycleQueue.async { [weak self] in
-            guard let self else { return }
-            self.stopped = false
+            guard let self, self.acceptingPackets else { return }
             self.ensureStartedOnQueue()
             guard self.running else { return }
 
@@ -437,6 +452,12 @@ final class VirtualMicSink {
         }
     }
 
+    func resume() {
+        lifecycleQueue.async { [weak self] in
+            self?.acceptingPackets = true
+        }
+    }
+
     func stop() {
         lifecycleQueue.async { [weak self] in
             self?.stopOnQueue()
@@ -450,7 +471,7 @@ final class VirtualMicSink {
     }
 
     private func stopOnQueue() {
-        stopped = true
+        acceptingPackets = false
         ring.requestFlush()
         guard running else { return }
         let dev = deviceID
@@ -465,7 +486,7 @@ final class VirtualMicSink {
     }
 
     private func ensureStartedOnQueue() {
-        guard !running, !stopped else { return }
+        guard !running, acceptingPackets else { return }
         let dev = Self.deviceID(forUID: Self.sinkUID)
         guard dev != kAudioObjectUnknown else {
             if !loggedMissingDriver {

@@ -750,6 +750,7 @@ final class ReceiverModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     @Published private var macSpeakerAllowed = false
     @Published private var macMicAllowed = false
+    @Published private var macMicStandby = false
     @Published private var supportsAudioSync = false
     @Published private var localSpeakerEnabled = UserDefaults.standard.object(forKey: "ipadSpeakerEnabled") as? Bool ?? true
     @Published private var localMicAllowed = UserDefaults.standard.bool(forKey: "ipadMicEnabled")
@@ -838,19 +839,22 @@ final class ReceiverModel: ObservableObject {
             self.audioNegotiatedForGeneration = nil
             self.macSpeakerAllowed = false
             self.macMicAllowed = false
+            self.macMicStandby = false
             self.supportsAudioSync = false
             self.audioEngine.stop()
         }
-        receiver.onAudioConfig = { [weak self] speaker, mic, supportsSync, generation in
+        receiver.onAudioConfig = { [weak self] speaker, mic, micStandby, supportsSync, generation in
             guard let self else { return }
             guard generation == self.currentAudioGeneration else { return }
             self.audioNegotiatedForGeneration = generation
             if supportsSync,
-               self.macSpeakerAllowed != speaker || self.macMicAllowed != mic || !self.supportsAudioSync {
-                Log.info("synced audio settings (speaker=\(speaker), mic=\(mic))")
+               self.macSpeakerAllowed != speaker || self.macMicAllowed != mic
+                || self.macMicStandby != micStandby || !self.supportsAudioSync {
+                Log.info("synced audio settings (speaker=\(speaker), mic=\(mic), micStandby=\(micStandby))")
             }
             if self.macSpeakerAllowed != speaker { self.macSpeakerAllowed = speaker }
             if self.macMicAllowed != mic { self.macMicAllowed = mic }
+            if self.macMicStandby != micStandby { self.macMicStandby = micStandby }
             if self.supportsAudioSync != supportsSync { self.supportsAudioSync = supportsSync }
             self.refreshAudioState()
         }
@@ -863,6 +867,7 @@ final class ReceiverModel: ObservableObject {
                     self.audioNegotiatedForGeneration = nil
                     self.macSpeakerAllowed = false
                     self.macMicAllowed = false
+                    self.macMicStandby = false
                     self.supportsAudioSync = false
                     if self.isShowingConnectedHome {
                         self.isShowingConnectedHome = false
@@ -875,8 +880,8 @@ final class ReceiverModel: ObservableObject {
     }
 
     var speakerEnabled: Bool { supportsAudioSync ? macSpeakerAllowed : localSpeakerEnabled }
-    var micEnabled: Bool { supportsAudioSync ? macMicAllowed : localMicAllowed }
-    var needsLocalMicConsent: Bool { supportsAudioSync && macMicAllowed && !localMicAllowed }
+    var micEnabled: Bool { supportsAudioSync ? macMicStandby : localMicAllowed }
+    var needsLocalMicConsent: Bool { supportsAudioSync && macMicStandby && !localMicAllowed }
 
     func setAudioEnabled(_ channel: AudioChannel, enabled: Bool) {
         if supportsAudioSync {
